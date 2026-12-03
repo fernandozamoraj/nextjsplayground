@@ -18,7 +18,9 @@
   EJS_player = "#game";
   EJS_core = "snes";
   EJS_gameName = "chongie-demo";
-  EJS_gameUrl = "chongie-demo.sfc";
+  // ?v= = the ROM's version: EmulatorJS and the browser cache the ROM, so bump it with every
+  // new chongie-demo.sfc or returning players keep the old game.
+  EJS_gameUrl = "chongie-demo.sfc?v=1.51.0";
   EJS_pathtodata = "https://cdn.emulatorjs.org/4.2.3/data/";
   EJS_color = "#2e8b57";
   EJS_startOnLoaded = true;

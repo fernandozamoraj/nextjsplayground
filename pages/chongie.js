@@ -9,8 +9,8 @@ import BackLink from '../comps/backLink';
 const CONTROLS = [
   ['Walk / steer in the air', 'D-pad left / right', 'Arrow keys'],
   ['Climb vines, climb onto a drone', 'D-pad up / down', 'Arrow keys'],
-  ['Jump', 'A', 'Z'],
-  ['Catch / throw a coconut', 'B', 'X'],
+  ['Jump', 'A or X', 'Z or A'],
+  ['Catch / throw a coconut, reach up', 'B or Y', 'X or S'],
   ['Start', 'Start', 'Enter'],
   ['Sound options (in play)', 'Select', 'V'],
 ];
