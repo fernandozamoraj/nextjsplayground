@@ -277,3 +277,35 @@ button { touch-action: manipulation; }                 /* no double-tap page zoo
   .pad { width: auto; height: 60px; }
   .help { font-size: 12px; margin: 12px 10px 20px; }
 }
+
+/* ---------- floating mini player ---------- */
+.mini-transport {
+  position: fixed; left: 0; right: 0; bottom: 14px; margin: 0 auto; width: max-content; z-index: 7;
+  display: flex; align-items: center; gap: 6px; padding: 7px 8px;
+  background: rgba(29, 32, 41, .96); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .55); backdrop-filter: blur(4px);
+  transform: translateY(140%); opacity: 0; pointer-events: none;
+  transition: transform .2s ease, opacity .2s ease;
+}
+.mini-transport.show { transform: none; opacity: 1; pointer-events: auto; }
+.mini-transport button { padding: 7px 12px; font-size: 14px; }
+.mini-transport .mini-play, .mini-transport .mini-rec { min-width: 84px; font-weight: 600; }
+.mini-transport .mini-rec { color: var(--rec); }
+.mini-transport .mini-play.active { background: var(--accent); color: #000; border-color: var(--accent); }
+.mini-transport .mini-rec.active { background: var(--rec); color: #fff; border-color: var(--rec); animation: pulse 1s infinite; }
+.mini-transport .mini-loop.on { background: #ffb547; color: #000; border-color: #ffb547; }
+.mini-clock { font: 600 15px ui-monospace, Menlo, monospace; min-width: 64px; text-align: center; }
+.mini-clock.counting { color: var(--rec); animation: pulse .5s infinite; }
+body { padding-bottom: 76px; }                            /* room so the bar never hides the last pads */
+@media (min-width: 1100px) {
+  body.tut-open .mini-transport { right: min(440px, 92vw); }   /* stay centered beside the tutorial */
+}
+@media (max-width: 640px) {
+  .mini-transport {
+    bottom: 0; width: auto; border-radius: 14px 14px 0 0; justify-content: space-between;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .mini-transport button { padding: 10px 11px; font-size: 15px; }
+  .mini-transport .mini-play, .mini-transport .mini-rec { min-width: 0; flex: 1; }
+  .mini-clock { font-size: 13px; min-width: 52px; }
+}

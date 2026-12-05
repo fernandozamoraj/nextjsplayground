@@ -1,5 +1,9 @@
 # Changelog
 
+## DesktopBeats page 1.1.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.13.0: a floating mini player (Play, Rec, Loop, clock)
+  appears at the bottom when the app's top buttons scroll out of view.
+
 ## DesktopBeats page 1.0.0 — 2026-12-05
 - New `/desktopBeats` (`pages/desktopBeats.js`): DesktopBeats, a keyboard beat maker (drums, bass and
   melody layers on a 1-minute timeline, loops, WAV export), in a full-width iframe, with an

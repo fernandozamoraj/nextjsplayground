@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.12.1';
+  const VERSION = '0.13.0';
   const DURATION = 60;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -437,6 +437,7 @@
   function updateLoopUi() {
     const lp = state.loop, btn = $('#btnLoop');
     btn.classList.toggle('on', lp.on);
+    $('#miniBar .mini-loop').classList.toggle('on', lp.on);
     btn.title = lp.on
       ? `Looping bars ${lp.a + 1}–${lp.b} (L to turn off). Drag the loop edges on the ruler to change it.`
       : 'Loop: select bars and press L (or click) to play them over and over';
@@ -517,6 +518,34 @@
     $('#btnPlay').classList.toggle('active', state.mode === 'playing');
     $('#btnRec').classList.toggle('active', state.mode === 'recording');
     $('#playhead').classList.toggle('recording', state.mode === 'recording');
+    const play = $('#miniBar .mini-play');
+    play.classList.toggle('active', state.mode === 'playing');
+    play.textContent = state.mode === 'playing' ? '■ Stop' : '▶ Play';
+    const rec = $('#miniBar .mini-rec');
+    rec.classList.toggle('active', state.mode === 'recording');
+    rec.textContent = state.mode === 'recording' ? '■ Stop' : '● Rec';
+  }
+
+  // ---------- floating mini player ----------
+  // Once the top bar's Play/Rec scroll out of view, a small bar pinned to the bottom of the screen
+  // offers the same controls, so you can play or record while looking at any layer or the pads.
+  function initMiniBar() {
+    const bar = $('#miniBar');
+    new IntersectionObserver(([entry]) => {
+      bar.classList.toggle('show', !entry.isIntersecting);
+    }).observe($('.transport'));
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('button[data-mini]');
+      if (!b) return;
+      b.blur();                                            // keep Space/Enter for the transport
+      ({
+        rewind: () => seek(0),
+        play: () => (state.mode === 'playing' ? stop() : start('playing')),
+        rec: () => (state.mode === 'recording' ? stop() : start('recording')),
+        loop: toggleLoop,
+        top: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+      })[b.dataset.mini]();
+    });
   }
 
   // ---------- playing sounds ----------
@@ -1021,6 +1050,9 @@
       ? `Count-in ${Math.min(4, Math.ceil((state.countInEnd - Sounds.ctx.currentTime) / beatLen()))}…`
       : fmt(pos);
     $('#clock').classList.toggle('counting', !!counting);
+    const mini = $('#miniClock');
+    mini.textContent = $('#clock').textContent;
+    mini.classList.toggle('counting', !!counting);
     for (const l of dirty) if (state.layers.includes(l)) drawLane(l);
     dirty.clear();
     requestAnimationFrame(frame);
@@ -1665,6 +1697,7 @@
     updateZoomUi();
     initLoopEdges();
     initTouch();
+    initMiniBar();
     // iPhone/iPad only allow sound to start from a touch: wake the audio on the first one.
     for (const type of ['touchend', 'pointerdown', 'keydown']) {
       window.addEventListener(type, () => Sounds.init(), { once: true, capture: true });

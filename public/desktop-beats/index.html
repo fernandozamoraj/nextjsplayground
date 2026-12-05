@@ -102,6 +102,16 @@
     swipe sideways, <b>Shift + scroll</b> or drag the strip under the timeline to move along.
   </footer>
 
+  <!-- Floating mini player: shows up when the top Play/Rec buttons scroll out of view. -->
+  <div class="mini-transport" id="miniBar" role="toolbar" aria-label="Transport">
+    <button data-mini="rewind" title="Back to start (Home)">⏮</button>
+    <button data-mini="play" class="mini-play" title="Play / stop (Space)">▶ Play</button>
+    <button data-mini="rec" class="mini-rec" title="Record into the armed layer (Enter)">● Rec</button>
+    <button data-mini="loop" class="mini-loop" title="Loop the selected bars (L)">⟳</button>
+    <span class="mini-clock" id="miniClock">0:00.0</span>
+    <button data-mini="top" title="Back to the top">↑</button>
+  </div>
+
   <div class="hit-tip" id="hitTip" hidden></div>
 
   <!-- Tutorial drawer: slides in from the right. The page stays usable, so you can follow along. -->
@@ -198,6 +208,8 @@
             To hear <b>one layer on its own</b>, turn the others OFF and press Space.</p>
           <p class="tip">Click or drag the ruler (or grab the time bar) to jump around. <b>Home</b> goes back
             to the start. Point at any hit to see which sound and key it is.</p>
+          <p class="tip">Scrolled down to the pads? The <b>mini player</b> at the bottom of the screen has
+            Play, Rec and Loop, so you don't have to scroll back up.</p>
           <p class="tip">Need a closer look? <b>⌘ + scroll</b> over the lanes (or press <b>=</b>) zooms in,
             <b>0</b> shows the whole minute again, and swiping sideways moves along.</p>
           <button class="show" data-show="#btnPlay">Show me</button>
