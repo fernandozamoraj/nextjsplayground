@@ -1,5 +1,13 @@
 # Changelog
 
+## DesktopBeats page 1.0.0 — 2026-12-05
+- New `/desktopBeats` (`pages/desktopBeats.js`): DesktopBeats, a keyboard beat maker (drums, bass and
+  melody layers on a 1-minute timeline, loops, WAV export), in a full-width iframe, with an
+  "Open full screen" button (best on phones) and a keys table.
+- The app's files are in `public/desktop-beats/` (app v0.12.1). They are copied from
+  `fzcode/src/desktop-beats` by its `publish-to-site.sh`; edit them there, not here.
+- Home page tile with a screenshot (`public/images/desktop-beats.png`).
+
 ## Chongie touch page 1.0.0 — 2026-11-17
 - New `/chongieMobile` (`pages/chongieMobile.js`, `styles/ChongieMobile.module.css`): the Chongie
   SNES demo with an on-screen pad under the game: D-pad (slide between directions, diagonals),

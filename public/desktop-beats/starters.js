@@ -1,0 +1,146 @@
+// DesktopBeats: starter beats. Classic hip-hop patterns (genre staples, not copies of any song),
+// written as 16-step bars and repeated across the minute (plus an 80s-style norteño polka). Steps can be fractional (trap hat rolls).
+// Bass/piano numbers are scale degrees on the keys: 0=C 1=D 2=E♭ 3=F 4=G 5=A♭ 6=B♭ (7=C5 on piano).
+'use strict';
+
+const Starters = (() => {
+  const STYLES = {
+    boombap: {
+      label: 'Boom bap · 90 BPM',
+      bpm: 90,
+      swing16: 0.16,                               // MPC-style 16th swing
+      drums: [                                     // 2-bar drum cycle
+        { kick: [0, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12], ohat: [14] },
+        { kick: [0, 7, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+      ],
+      bass: { roots: [0, 5, 3, 4], steps: [[0, 10], [0, 7, 10]] },        // Cm  A♭  Fm  Gm
+      keys: { chords: [[0, 2, 4], [2, 5, 7], [3, 5, 7], [1, 4, 6]], steps: [0, 11] },
+    },
+    trap: {
+      label: 'Trap · 140 BPM',
+      bpm: 140,
+      drums: [
+        { kick: [0, 7, 10], clap: [8], snare: [8], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+        { kick: [0, 3, 11], clap: [8], snare: [8],
+          hat: [0, 2, 4, 6, 8, 10, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5] },   // roll into the next bar
+      ],
+      bass: { roots: [0, 0, 5, 6], steps: [[0, 7, 10], [0, 3, 11]] },     // 808 follows the kick
+      keys: { chords: [[0, 2, 4], [0, 2, 4], [2, 5, 7], [1, 3, 6]], arp: [0, 3, 6, 10] },
+    },
+    lofi: {
+      label: 'Lo-fi · 80 BPM',
+      bpm: 80,
+      swing8: 0.22,                                // lazy swung 8th-note hats
+      drums: [
+        { kick: [0, 9], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+        { kick: [0, 3, 9], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14], tom: [15] },
+      ],
+      bass: { roots: [3, 4, 0, 0], steps: [[0, 9], [0, 3, 9]] },          // Fm  Gm  Cm  Cm
+      keys: { chords: [[3, 5, 7], [1, 4, 6], [0, 2, 4], [0, 2, 4]], steps: [0, 6] },
+    },
+    norteno: {
+      label: 'Norteño 80s · 116 BPM',
+      bpm: 116,
+      build: norteno,
+    },
+  };
+
+  // ---- Norteño (80s conjunto style): an original polka "oom-pah" in E♭ major ----
+  // E♭ major uses the same notes as C minor, so it fits the keys. Notes here are steps on the scale
+  // ladder: 0 = C4, 1 = D4, 2 = E♭4 … 7 = C5, 9 = E♭5 … 13 = B♭5; negative numbers go down to C3 (-7).
+  // Bass alternates root/fifth on the beats, the bajo sexto (Pluck) strums on the off-beats, and the
+  // accordion plays runs harmonized a third below, the classic two-row-button-accordion sound.
+  const NORTENO = {
+    chords: ['Eb', 'Eb', 'Ab', 'Ab', 'Bb', 'Bb', 'Eb', 'Eb'],          // I I IV IV V V I I
+    bass: { Eb: [2, 6], Ab: [5, 2], Bb: [6, 3] },                       // [root, fifth] bass key degrees
+    strum: { Eb: [-5, -3, -1], Ab: [-2, 0, 2], Bb: [-1, 1, 3] },         // E♭3 G3 B♭3 · A♭3 C4 E♭4 · B♭3 D4 F4
+    accordion: [                                                         // [16th step, ladder note] per bar
+      [[0, 9], [2, 11], [4, 9], [6, 11], [8, 13], [12, 11], [14, 9]],
+      [[0, 8], [2, 9], [4, 11], [8, 9], [10, 6], [12, 4], [14, 6]],
+      [[0, 12], [2, 11], [4, 12], [6, 9], [8, 7], [10, 9], [12, 12]],
+      [[0, 11], [4, 12], [6, 11], [8, 9], [12, 7], [14, 9]],
+      [[0, 10], [2, 8], [4, 10], [6, 13], [8, 12], [10, 10], [12, 8]],
+      [[0, 10], [1, 11], [2, 12], [3, 13], [4, 12], [6, 10], [8, 8], [12, 6], [14, 8]],
+      [[0, 9], [2, 11], [4, 13], [6, 11], [8, 9], [10, 8], [12, 9]],
+      [[0, 9], [4, 9], [8, 6], [10, 8], [12, 9], [14, 11]],
+    ],
+  };
+  // Ladder note → melody sound id for an instrument (degree 0–6 plus octave -1/0/+1).
+  const ladder = (inst, n) => {
+    const oct = Math.floor(n / 7), deg = n - oct * 7;
+    return `${inst}${deg}${oct ? `o${oct}` : ''}`;
+  };
+
+  function norteno(bars, add) {
+    const drums = [], bass = [], sexto = [], accordion = [];
+    for (let b = 0; b < bars; b++) {
+      const i = b % NORTENO.chords.length, ch = NORTENO.chords[i];
+      add(drums, b, 0, 'kick'); add(drums, b, 8, 'kick');                 // oom … oom
+      add(drums, b, 4, 'snare'); add(drums, b, 12, 'snare');              // … pah … pah
+      for (const st of [2, 6, 10, 14]) add(drums, b, st, 'hat');
+      const [root, fifth] = NORTENO.bass[ch];
+      add(bass, b, 0, `pbass${root}`); add(bass, b, 8, `pbass${fifth}`);
+      for (const st of [4, 12]) for (const n of NORTENO.strum[ch]) add(sexto, b, st, ladder('pluck', n));
+      for (const [st, n] of NORTENO.accordion[i]) {
+        add(accordion, b, st, ladder('accordion', n));
+        add(accordion, b, st, ladder('accordion', n - 2));               // harmony a third below
+      }
+    }
+    return {
+      inst: { melody: 'accordion', bass: 'pbass' },
+      layers: [
+        { name: 'Drums', events: drums },
+        { name: 'Bass', events: bass },
+        { name: 'Bajo sexto', events: sexto },
+        { name: 'Accordion', events: accordion },
+      ],
+    };
+  }
+
+  // Build { bpm, layers: [{ name, events }], inst? } filling `duration` seconds.
+  function make(key, duration) {
+    const p = STYLES[key];
+    if (p.build) {
+      const bar = 60 / p.bpm * 4, step = bar / 16;
+      const add = (list, b, st, s) => {
+        const t = b * bar + st * step;
+        if (t < duration) list.push({ t: Math.round(t * 1000) / 1000, s });
+      };
+      const out = p.build(Math.ceil(duration / bar), add);
+      out.layers.forEach(l => l.events.sort((a, b) => a.t - b.t));
+      return { bpm: p.bpm, ...out };
+    }
+    const step = 60 / p.bpm / 4, bar = step * 16;
+    const drums = [], bass = [], keys = [];
+    const at = (b, st) => {
+      let t = b * bar + st * step;
+      if (p.swing16 && Number.isInteger(st) && st % 2 === 1) t += p.swing16 * step;
+      if (p.swing8 && Number.isInteger(st) && st % 4 === 2) t += p.swing8 * 2 * step;
+      return t;
+    };
+    const add = (list, t, s) => { if (t < duration) list.push({ t: Math.round(t * 1000) / 1000, s }); };
+
+    for (let b = 0; b * bar < duration; b++) {
+      for (const [s, steps] of Object.entries(p.drums[b % p.drums.length]))
+        for (const st of steps) add(drums, at(b, st), s);
+
+      const root = p.bass.roots[b % p.bass.roots.length];
+      for (const st of p.bass.steps[b % p.bass.steps.length]) add(bass, at(b, st), `bass${root}`);
+
+      const chord = p.keys.chords[b % p.keys.chords.length];
+      if (p.keys.arp) p.keys.arp.forEach((st, i) => add(keys, at(b, st), `piano${chord[i % chord.length]}`));
+      else for (const st of p.keys.steps) for (const n of chord) add(keys, at(b, st), `piano${n}`);
+    }
+    const sort = list => list.sort((a, b) => a.t - b.t);
+    return {
+      bpm: p.bpm,
+      layers: [
+        { name: 'Drums', events: sort(drums) },
+        { name: '808 Bass', events: sort(bass) },
+        { name: 'Keys', events: sort(keys) },
+      ],
+    };
+  }
+
+  return { STYLES, make };
+})();

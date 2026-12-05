@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-05 — DesktopBeats: plain static app in an iframe, source kept in fzcode
+- **Context:** DesktopBeats is a vanilla HTML/JS/Web Audio app (no build) that lives in
+  `fzcode/src/desktop-beats` with its own versions and docs.
+- **Decision:** copy its five runtime files into `public/desktop-beats/` and show them in an iframe
+  on `/desktopBeats`, like Chongie. A React port would be a rewrite with nothing gained; the iframe
+  keeps its keyboard handling and audio isolated, and leaving the page stops it cleanly.
+- **One source:** `publish-to-site.sh` in fzcode does the copy, so the site's copy is never edited by
+  hand. Beats autosave per origin, so the site and the local file keep separate autosaves (Download /
+  Upload moves beats between them).
+
 ## 2026-11-17 — Chongie touch controls: our own pad, driven through simulateInput
 - **Context:** on phones EmulatorJS 4.2.3 draws its virtual pad on top of the game, hiding it.
 - **Decision:** a separate page (`/chongieMobile`) draws a SNES pad below the game and presses

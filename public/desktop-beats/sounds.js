@@ -1,0 +1,474 @@
+// DesktopBeats: synthesized sound kit (Web Audio, no sample files).
+// Every voice is built from oscillators and noise so the app is one folder of plain files.
+// The voices live in an "engine" that can be made for any audio context: the live one for the
+// speakers, or an OfflineAudioContext to render the beat to a WAV file.
+'use strict';
+
+const Sounds = (() => {
+  // Bass and melody share one scale (C natural minor) so anything you play fits together.
+  const SCALE = [0, 2, 3, 5, 7, 8, 10, 12];
+  const NOTE_NAMES = ['C', 'D', 'E♭', 'F', 'G', 'A♭', 'B♭', 'C'];
+  const DRUM_KEYS = ['a', 's', 'd', 'f', 'g', 'h'];
+  const BASS_KEYS = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
+  const MELODY_KEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i'];
+  const OCTAVES = [-1, 0, 1];                       // melody row octave shift (, and . keys)
+
+  // Instrument banks. The bass row and the melody row each play one instrument at a time; Tab /
+  // Shift+Tab (or the ◀ ▶ buttons) swap it. `voice` is the synth recipe in makeEngine. The first entry
+  // of each keeps the original sound ids (bass0…, piano0…) so older beats still load.
+  const MELODY_INSTRUMENTS = [
+    { id: 'piano',     name: 'Piano',      voice: 'piano',     hue: 190, sat: 85 },
+    { id: 'lead',      name: 'Synth Lead', voice: 'lead',      hue: 28,  sat: 95 },
+    { id: 'accordion', name: 'Accordion',  voice: 'accordion', hue: 120, sat: 60 },
+    { id: 'organ',     name: 'Organ',      voice: 'organ',     hue: 48,  sat: 90 },
+    { id: 'pluck',     name: 'Pluck',      voice: 'pluck',     hue: 320, sat: 80 },
+    { id: 'strings',   name: 'Strings',    voice: 'strings',   hue: 250, sat: 70 },
+  ];
+  const BASS_INSTRUMENTS = [
+    { id: 'bass',  name: '808',        voice: 'bass',      hue: 270, sat: 80 },
+    { id: 'sbass', name: 'Synth Bass', voice: 'synthbass', hue: 8,   sat: 85 },
+    { id: 'pbass', name: 'Pluck Bass', voice: 'pluckbass', hue: 38,  sat: 70 },
+    { id: 'sub',   name: 'Deep Sub',   voice: 'sub',       hue: 228, sat: 75 },
+  ];
+
+  // Height slots in a lane: drums 0–5, bass notes 6–12, melody notes 13–20 (any instrument/octave).
+  const SLOTS = 21;
+
+  const SOUNDS = [
+    { id: 'kick',  name: '808 Kick',   key: 'a', group: 'Drums', color: '#ff5d73', type: 'kick' },
+    { id: 'snare', name: 'Snare',      key: 's', group: 'Drums', color: '#ffb547', type: 'snare' },
+    { id: 'clap',  name: 'Clap',       key: 'd', group: 'Drums', color: '#ffd84d', type: 'clap' },
+    { id: 'hat',   name: 'Closed Hat', key: 'f', group: 'Drums', color: '#7ee081', type: 'hat', decay: 0.05 },
+    { id: 'ohat',  name: 'Open Hat',   key: 'g', group: 'Drums', color: '#4fd1a5', type: 'hat', decay: 0.45 },
+    { id: 'tom',   name: 'Low Tom',    key: 'h', group: 'Drums', color: '#ff8a4c', type: 'tom' },
+  ].map((s, i) => Object.assign(s, { index: i, short: s.name }));
+
+  const bassId = (inst, deg) => `${inst.id}${deg}`;
+  const melodyId = (inst, deg, oct) => `${inst.id}${deg}${oct ? `o${oct}` : ''}`;
+
+  for (const inst of BASS_INSTRUMENTS) {
+    BASS_KEYS.forEach((key, deg) => SOUNDS.push({
+      id: bassId(inst, deg), name: `${inst.name} ${NOTE_NAMES[deg]}`, short: `${NOTE_NAMES[deg]}2`,
+      key, group: 'Bass', inst: inst.id, type: inst.voice, midi: 36 + SCALE[deg], index: 6 + deg,
+      color: `hsl(${inst.hue + deg * 6} ${inst.sat}% ${58 + deg * 2}%)`,
+    }));
+  }
+  for (const inst of MELODY_INSTRUMENTS) {
+    for (const oct of OCTAVES) {
+      MELODY_KEYS.forEach((key, deg) => {
+        const octNum = (deg === 7 ? 5 : 4) + oct;
+        SOUNDS.push({
+          id: melodyId(inst, deg, oct), name: `${inst.name} ${NOTE_NAMES[deg]}${octNum}`,
+          short: `${NOTE_NAMES[deg]}${octNum}`, key, group: 'Melody', inst: inst.id, type: inst.voice,
+          midi: 60 + SCALE[deg] + 12 * oct, index: 13 + deg,
+          color: `hsl(${inst.hue + deg * 5} ${inst.sat}% ${55 + deg * 2 + oct * 9}%)`,
+        });
+      });
+    }
+  }
+
+  const byId = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
+  const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+
+  // Which sound a keyboard key plays with the current instruments and octave (null if not a sound key).
+  function soundForKey(key, sel) {
+    let i = DRUM_KEYS.indexOf(key);
+    if (i >= 0) return SOUNDS[i].id;
+    i = BASS_KEYS.indexOf(key);
+    if (i >= 0) return bassId(BASS_INSTRUMENTS[sel.bassInst], i);
+    i = MELODY_KEYS.indexOf(key);
+    if (i >= 0) return melodyId(MELODY_INSTRUMENTS[sel.melodyInst], i, sel.octave);
+    return null;
+  }
+
+  // Soft-clip curve that gives the 808 bass its growl.
+  const SHAPER = new Float32Array(1024);
+  for (let i = 0; i < SHAPER.length; i++) {
+    const x = (i / (SHAPER.length - 1)) * 2 - 1;
+    SHAPER[i] = Math.tanh(2.5 * x) / Math.tanh(2.5);
+  }
+
+  // Last-resort safety: straight (no change) up to 0.9, then rounds off smoothly so it never reaches
+  // ±1. With the limiter in front it only touches the odd transient the limiter is too slow for.
+  const SAFETY = new Float32Array(2048);
+  for (let i = 0; i < SAFETY.length; i++) {
+    const x = (i / (SAFETY.length - 1)) * 2 - 1, a = Math.abs(x);
+    SAFETY[i] = a <= 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09));
+  }
+
+  function compressor(ac, { threshold, knee, ratio, attack, release }) {
+    const c = ac.createDynamicsCompressor();
+    Object.assign(c.threshold, { value: threshold });
+    Object.assign(c.knee, { value: knee });
+    Object.assign(c.ratio, { value: ratio });
+    Object.assign(c.attack, { value: attack });
+    Object.assign(c.release, { value: release });
+    return c;
+  }
+
+  // Build the voices on audio context `ac`. Returns { play(id, t), click(t, accent) }.
+  // Output chain: master → glue compressor → limiter → safety soft-clip → speakers (or the WAV).
+  // Stacked hits (kick + 808 + chord) used to sum to ~2× full scale and clip.
+  function makeEngine(ac) {
+    const master = ac.createGain();
+    master.gain.value = 0.7;
+    const glue = compressor(ac, { threshold: -10, knee: 6, ratio: 4, attack: 0.005, release: 0.2 });
+    const limiter = compressor(ac, { threshold: -4, knee: 0, ratio: 20, attack: 0.001, release: 0.12 });
+    const safety = ac.createWaveShaper();
+    safety.curve = SAFETY;
+    safety.oversample = '2x';
+    master.connect(glue).connect(limiter).connect(safety).connect(ac.destination);
+
+    const noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+    const chokeGroups = {}; // last gain node per choke group (mono 808, hat choke)
+
+    function noise() {
+      const s = ac.createBufferSource();
+      s.buffer = noiseBuf;
+      return s;
+    }
+
+    function filter(type, freq, q = 0.7) {
+      const f = ac.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      return f;
+    }
+
+    // Gain node with an instant attack and exponential decay.
+    function decayGain(t, peak, decay) {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(peak, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + decay);
+      return g;
+    }
+
+    // Cut the previous voice in a group (one 808 note at a time; closed hat chokes open hat).
+    function choke(group, t, g) {
+      const prev = chokeGroups[group];
+      if (prev && prev.end > t) {
+        const p = prev.gain.gain;
+        if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t);
+        else { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); }
+        p.linearRampToValueAtTime(0.0001, t + 0.015);
+      }
+      if (g) chokeGroups[group] = g;
+    }
+
+    const voices = {
+      kick(t) {
+        const o = ac.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(150, t);
+        o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        const g = decayGain(t, 1.0, 0.8);
+        o.connect(g).connect(master);
+        o.start(t); o.stop(t + 0.85);
+
+        const n = noise(), hp = filter('highpass', 3000), ng = decayGain(t, 0.25, 0.02);
+        n.connect(hp).connect(ng).connect(master);
+        n.start(t); n.stop(t + 0.03);
+      },
+      snare(t) {
+        const n = noise(), hp = filter('highpass', 1200), ng = decayGain(t, 0.7, 0.18);
+        n.connect(hp).connect(ng).connect(master);
+        n.start(t); n.stop(t + 0.2);
+
+        const o = ac.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(190, t);
+        o.frequency.exponentialRampToValueAtTime(150, t + 0.1);
+        const og = decayGain(t, 0.55, 0.1);
+        o.connect(og).connect(master);
+        o.start(t); o.stop(t + 0.12);
+      },
+      clap(t) {
+        const n = noise(), bp = filter('bandpass', 1100, 1.2), g = ac.createGain();
+        const p = g.gain;
+        p.setValueAtTime(0.0001, t);
+        for (const off of [0, 0.011, 0.023]) {           // three hands, slightly apart
+          p.setValueAtTime(0.9, t + off);
+          p.exponentialRampToValueAtTime(0.1, t + off + 0.009);
+        }
+        p.setValueAtTime(0.9, t + 0.034);
+        p.exponentialRampToValueAtTime(0.001, t + 0.26);
+        n.connect(bp).connect(g).connect(master);
+        n.start(t); n.stop(t + 0.28);
+      },
+      hat(t, s) {
+        const n = noise(), hp = filter('highpass', 7000), bp = filter('bandpass', 10000, 0.8);
+        const g = decayGain(t, 0.35, s.decay);
+        choke('hat', t, s.id === 'ohat' ? { gain: g, end: t + s.decay } : null);
+        n.connect(hp).connect(bp).connect(g).connect(master);
+        n.start(t); n.stop(t + s.decay + 0.02);
+      },
+      tom(t) {
+        const o = ac.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(140, t);
+        o.frequency.exponentialRampToValueAtTime(85, t + 0.3);
+        const g = decayGain(t, 0.75, 0.45);
+        o.connect(g).connect(master);
+        o.start(t); o.stop(t + 0.5);
+      },
+      bass(t, s) {
+        const f = hz(s.midi);
+        const o = ac.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f * 1.6, t);                    // pitch "punch" into the note
+        o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+        const drive = ac.createGain(); drive.gain.value = 1.8;
+        const ws = ac.createWaveShaper(); ws.curve = SHAPER;
+        const lp = filter('lowpass', 900);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.6, t + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+        choke('bass', t, { gain: g, end: t + 1.5 });
+        o.connect(drive).connect(ws).connect(lp).connect(g).connect(master);
+        o.start(t); o.stop(t + 1.55);
+      },
+      piano(t, s) {
+        const f = hz(s.midi);
+        const out = ac.createGain(); out.gain.value = 0.32;
+        const lp = filter('lowpass', 4000);
+        out.connect(lp).connect(master);
+        const amps = [1, 0.45, 0.25, 0.12, 0.06];
+        amps.forEach((a, i) => {
+          const k = i + 1;
+          const o = ac.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = f * k * (1 + 0.0004 * k * k);       // slight string inharmonicity
+          const dec = 1.8 / k + 0.3;
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(a, t + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.001, t + dec);
+          o.connect(g).connect(out);
+          o.start(t); o.stop(t + dec + 0.05);
+        });
+      },
+
+      // ----- melody instruments -----
+      // Synth lead: two detuned saws through a resonant filter that opens on each note.
+      lead(t, s) {
+        const f = hz(s.midi);
+        const { g, end } = adsr(t, 0.2, 0.008, 0.25, 0.55, 0.6, 0.25);
+        const lp = filter('lowpass', f * 2, 5);
+        lp.frequency.setValueAtTime(f * 2, t);
+        lp.frequency.exponentialRampToValueAtTime(Math.min(f * 8, 8000), t + 0.02);
+        lp.frequency.exponentialRampToValueAtTime(f * 3, t + 0.4);
+        lp.connect(g).connect(master);
+        for (const c of [-7, 7]) osc('sawtooth', f, c, t, end).connect(lp);
+      },
+      // Accordion: three slightly detuned reeds (the "musette" shimmer) plus a gentle bellows tremolo.
+      accordion(t, s) {
+        const f = hz(s.midi);
+        const { g, end } = adsr(t, 0.15, 0.04, 0.1, 0.85, 0.75, 0.12);
+        const hp = filter('highpass', 250), lp = filter('lowpass', 3200);
+        const trem = ac.createGain(); trem.gain.value = 0.85;
+        lfo(5, 0.15, t, end).connect(trem.gain);
+        hp.connect(lp).connect(trem).connect(g).connect(master);
+        for (const c of [-11, 0, 11]) osc('sawtooth', f, c, t, end).connect(hp);
+      },
+      // Organ: stacked sine "drawbars" with a little vibrato, like a rotating speaker.
+      organ(t, s) {
+        const f = hz(s.midi);
+        const { g, end } = adsr(t, 0.12, 0.01, 0.05, 0.95, 0.8, 0.08);
+        g.connect(master);
+        const vib = lfo(6.5, 6, t, end);
+        [[1, 1], [2, 0.7], [3, 0.5], [4, 0.3], [6, 0.2]].forEach(([k, a]) => {
+          const o = osc('sine', f * k, 0, t, end);
+          vib.connect(o.detune);
+          const lvl = ac.createGain(); lvl.gain.value = a;
+          o.connect(lvl).connect(g);
+        });
+      },
+      // Pluck: a bright saw whose filter snaps shut, like a plucked string or a synth "pluck".
+      pluck(t, s) {
+        const f = hz(s.midi);
+        const lp = filter('lowpass', f * 12, 2);
+        lp.frequency.setValueAtTime(Math.min(f * 12, 9000), t);
+        lp.frequency.exponentialRampToValueAtTime(f * 1.2, t + 0.3);
+        const g = decayGain(t, 0.65, 0.7);
+        lp.connect(g).connect(master);
+        osc('sawtooth', f, 0, t, t + 0.75).connect(lp);
+      },
+      // Strings: four detuned saws, slow attack, vibrato that fades in.
+      strings(t, s) {
+        const f = hz(s.midi);
+        const { g, end } = adsr(t, 0.09, 0.25, 0.3, 0.8, 1.3, 0.45);
+        const lp = filter('lowpass', 2600);
+        lp.connect(g).connect(master);
+        const vib = lfo(5.5, 0, t, end);
+        vib.depth.setValueAtTime(0, t);
+        vib.depth.linearRampToValueAtTime(7, t + 0.5);
+        for (const c of [-10, -3, 4, 11]) {
+          const o = osc('sawtooth', f, c, t, end);
+          vib.connect(o.detune);
+          o.connect(lp);
+        }
+      },
+
+      // ----- bass instruments (one note at a time, like the 808) -----
+      // Synth bass: saw + square through a squelchy resonant filter.
+      synthbass(t, s) {
+        const f = hz(s.midi);
+        const { g, end } = adsr(t, 0.3, 0.005, 0.25, 0.5, 0.45, 0.12);
+        const lp = filter('lowpass', f * 1.5, 7);
+        lp.frequency.setValueAtTime(f * 1.5, t);
+        lp.frequency.exponentialRampToValueAtTime(Math.min(f * 10, 2500), t + 0.015);
+        lp.frequency.exponentialRampToValueAtTime(f * 2, t + 0.35);
+        choke('bass', t, { gain: g, end });
+        lp.connect(g).connect(master);
+        osc('sawtooth', f, 0, t, end).connect(lp);
+        osc('square', f, 5, t, end).connect(lp);
+      },
+      // Pluck bass: round triangle tone with a quick filter decay, like a picked electric bass.
+      pluckbass(t, s) {
+        const f = hz(s.midi);
+        const lp = filter('lowpass', 1800, 1.5);
+        lp.frequency.setValueAtTime(1800, t);
+        lp.frequency.exponentialRampToValueAtTime(250, t + 0.3);
+        const g = decayGain(t, 0.75, 0.6);
+        choke('bass', t, { gain: g, end: t + 0.6 });
+        lp.connect(g).connect(master);
+        osc('triangle', f, 0, t, t + 0.65).connect(lp);
+        osc('sine', f, 0, t, t + 0.65).connect(lp);
+      },
+      // Deep sub: a clean sine with a touch of saturation so it still shows up on laptop speakers.
+      sub(t, s) {
+        const f = hz(s.midi);
+        const { g, end } = adsr(t, 0.3, 0.01, 0.2, 0.8, 0.9, 0.3);
+        const drive = ac.createGain(); drive.gain.value = 1.3;
+        const ws = ac.createWaveShaper(); ws.curve = SHAPER;
+        choke('bass', t, { gain: g, end });
+        drive.connect(ws).connect(g).connect(master);
+        osc('sine', f, 0, t, end).connect(drive);
+      },
+    };
+
+    // Envelope: rise to `peak` over `a`, fall to `sus`×peak over `d`, hold until `len`, then fade over `r`.
+    function adsr(t, peak, a, d, sus, len, r) {
+      const g = ac.createGain(), p = g.gain, hold = Math.max(peak * sus, 0.0002);
+      p.setValueAtTime(0.0001, t);
+      p.exponentialRampToValueAtTime(peak, t + a);
+      p.exponentialRampToValueAtTime(hold, t + a + d);
+      p.setValueAtTime(hold, t + len);
+      p.exponentialRampToValueAtTime(0.0001, t + len + r);
+      return { g, end: t + len + r };
+    }
+
+    // An oscillator that starts at t and stops at end; `cents` detunes it.
+    function osc(type, freq, cents, t, end) {
+      const o = ac.createOscillator();
+      o.type = type;
+      o.frequency.value = freq;
+      o.detune.value = cents;
+      o.start(t);
+      o.stop(end + 0.02);
+      return o;
+    }
+
+    // A slow sine "wobble" for vibrato/tremolo. Returns its depth gain node (connect it to a param);
+    // `.depth` is that same node's gain param, for fading the wobble in.
+    function lfo(rate, depth, t, end) {
+      const o = osc('sine', rate, 0, t, end);
+      const d = ac.createGain();
+      d.gain.value = depth;
+      o.connect(d);
+      d.depth = d.gain;
+      return d;
+    }
+
+    return {
+      play(id, t) {
+        const s = byId[id];
+        if (s) voices[s.type](t, s);
+      },
+      // Metronome tick; accent on the first beat of the bar. Returns its gain node so a
+      // pending tick (e.g. a count-in that was stopped) can be silenced.
+      click(t, accent) {
+        const o = ac.createOscillator();
+        o.type = 'square';
+        o.frequency.value = accent ? 1600 : 1000;
+        const g = decayGain(t, accent ? 0.2 : 0.12, 0.03);
+        o.connect(g).connect(master);
+        o.start(t); o.stop(t + 0.05);
+        return g;
+      },
+    };
+  }
+
+  // ---------- live playback ----------
+  let ctx = null, live = null;
+
+  function init() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      live = makeEngine(ctx);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function play(id, when) {
+    if (!live) return;
+    live.play(id, Math.max(when ?? ctx.currentTime, ctx.currentTime));
+  }
+
+  function click(when, accent) {
+    return live ? live.click(Math.max(when, ctx.currentTime), accent) : null;
+  }
+
+  // ---------- render to WAV ----------
+  // events: [{ t, s }], seconds: length of the file. Resolves to a 16-bit stereo 44.1 kHz WAV Blob.
+  async function renderWav(events, seconds) {
+    return encodeWav(await renderBuffer(events, seconds));
+  }
+
+  // Render through the same engine chain as live playback (so it also measures what the speakers get).
+  async function renderBuffer(events, seconds) {
+    const rate = 44100;
+    const oc = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
+    const eng = makeEngine(oc);
+    for (const ev of [...events].sort((a, b) => a.t - b.t)) eng.play(ev.s, ev.t);   // in order, for chokes
+    return oc.startRendering();
+  }
+
+  function encodeWav(buf) {
+    const ch = buf.numberOfChannels, len = buf.length, size = 44 + len * ch * 2;
+    const dv = new DataView(new ArrayBuffer(size));
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); dv.setUint32(4, size - 8, true); str(8, 'WAVE');
+    str(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);          // PCM
+    dv.setUint16(22, ch, true); dv.setUint32(24, buf.sampleRate, true);
+    dv.setUint32(28, buf.sampleRate * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+    str(36, 'data'); dv.setUint32(40, len * ch * 2, true);
+    const data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c));
+    // Stacked hits can sum past full scale. Turn the whole file down to -1 dBFS if so, so it never clips.
+    let peak = 0;
+    for (const d of data) for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(d[i]));
+    const CEILING = 0.891;                                    // -1 dBFS
+    const gain = peak > CEILING ? CEILING / peak : 1;
+    let o = 44;
+    for (let i = 0; i < len; i++) {
+      for (let c = 0; c < ch; c++) {
+        const v = Math.max(-1, Math.min(1, data[c][i] * gain));
+        dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+        o += 2;
+      }
+    }
+    return new Blob([dv], { type: 'audio/wav' });
+  }
+
+  return {
+    SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, BASS_KEYS, MELODY_KEYS, OCTAVES,
+    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, click, renderWav, renderBuffer,
+    get ctx() { return ctx; },
+  };
+})();
