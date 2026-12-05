@@ -40,20 +40,60 @@ input[type=number] { width: 60px; }
 @keyframes pulse { 50% { opacity: .7; } }
 .clock { font: 600 18px ui-monospace, Menlo, monospace; margin-left: 8px; min-width: 150px; }
 .clock .counting { color: var(--rec); animation: pulse .5s infinite; }
-.options { display: flex; gap: 16px; color: var(--dim); margin-left: auto; }
-.options label { display: flex; align-items: center; gap: 6px; }
-
-/* edit bar */
-.editbar { display: flex; align-items: center; gap: 6px; margin: 12px 16px 0; flex-wrap: wrap; }
-.editbar button { padding: 4px 10px; font-size: 13px; }
-.editbar button:disabled { opacity: .35; cursor: default; border-color: var(--line); }
-.editbar .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
-#selInfo { color: var(--dim); font-size: 12px; margin-left: 8px; }
-.editbar .files { margin-left: auto; display: flex; gap: 6px; align-items: center; }
-.options select, .editbar select {
+select {
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
-  border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 13px;
+  border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 13px; cursor: pointer;
 }
+button:disabled { opacity: .35; cursor: default; border-color: var(--line); }
+button.icon { padding: 6px 9px; }
+
+/* right side of the top bar: BPM, undo/redo, ☰ Menu */
+.tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.bpm { display: flex; align-items: center; gap: 6px; color: var(--dim); margin-right: 6px; }
+.bpm input { width: 56px; }
+.menu-wrap { position: relative; }
+#btnMenu.open { background: var(--accent); color: #000; border-color: var(--accent); }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 9; width: 270px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.5); padding: 6px; animation: pop .12s ease-out;
+}
+.menu[hidden], .pop-menu[hidden] { display: none; }
+.menu-sec { padding: 4px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.menu-sec:last-child { border-bottom: none; }
+.menu-sec h4 {
+  margin: 4px 8px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim);
+}
+.menu button, .pop-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  text-align: left; background: none; border-color: transparent; padding: 6px 8px;
+}
+.menu button:hover:not(:disabled), .pop-menu button:hover:not(:disabled) { background: var(--panel2); border-color: var(--line); }
+.menu-row { display: flex; align-items: center; gap: 4px; }
+.menu-row button { flex: none; width: auto; white-space: nowrap; }
+.menu-row select { flex: 1; min-width: 0; }
+.menu label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; }
+.menu label select { margin-left: auto; }
+.menu kbd, .pop-menu kbd {
+  font: 600 11px ui-monospace, Menlo, monospace; color: var(--dim); border: 1px solid var(--line);
+  border-radius: 4px; padding: 0 4px;
+}
+
+/* selection bar: a slim reserved row, its tools show only while something is selected */
+.selbar { display: flex; align-items: center; gap: 6px; margin: 10px 16px 0; min-height: 30px; flex-wrap: wrap; }
+.selbar > * { display: none; }
+.selbar.show > * { display: inline-flex; }
+.selbar button { padding: 3px 10px; font-size: 13px; }
+#selInfo { color: var(--dim); font-size: 12px; margin-right: 6px; }
+
+/* the ⋯ popup on a layer */
+.pop-menu {
+  position: fixed; z-index: 9; min-width: 180px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.5);
+}
+.pop-title { font-size: 12px; color: var(--dim); padding: 2px 8px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.pop-menu .danger { color: var(--rec); }
 body[data-drag=move], body[data-drag=move] * { cursor: grabbing !important; }
 body[data-drag=copy], body[data-drag=copy] * { cursor: copy !important; }
 
@@ -71,14 +111,13 @@ body[data-drag=copy], body[data-drag=copy] * { cursor: copy !important; }
 .layer .lane { height: 72px; cursor: crosshair; touch-action: none; }
 .layer .head { flex-wrap: wrap; align-content: center; }
 .layer.armed .head { background: #2b1d22; box-shadow: inset 3px 0 0 var(--rec); }
-.layer .name { width: 120px; }
+.layer .name { flex: 1; min-width: 0; width: auto; }
 .layer .arm { color: var(--dim); padding: 4px 8px; }
 .layer.armed .arm { color: var(--rec); border-color: var(--rec); }
 .layer .toggle { min-width: 46px; padding: 4px 6px; font-size: 12px; }
 .layer .toggle.on { background: #1f6b3a; border-color: #2e9e57; }
 .layer .toggle.off { color: var(--dim); }
-.layer .clear, .layer .dup, .layer .del { padding: 4px 7px; font-size: 12px; color: var(--dim); }
-.layer .count { width: 100%; font-size: 11px; color: var(--dim); padding-left: 2px; }
+.layer .more { padding: 4px 8px; font-size: 13px; color: var(--dim); }
 
 .playhead-area {
   position: absolute; top: 0; bottom: 0; left: var(--head-w); right: 0; pointer-events: none;
@@ -136,8 +175,6 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; }
 .pad.hit { background: var(--c); }
 .pad.hit .key, .pad.hit .nm { color: #000; }
 
-.help { color: var(--dim); margin: 14px 16px 24px; font-size: 13px; }
-
 /* "what is this hit?": hover label and pad highlights */
 .hit-tip {
   position: fixed; z-index: 5; pointer-events: none; white-space: nowrap;
@@ -149,18 +186,14 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; }
 .pad.hover { outline: 2px dashed var(--c); outline-offset: 2px; }
 .pad.sel { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* instrument swap (◀ name ▶) and octave controls in the pad group headers */
+/* "select instrument" dropdowns and octave controls in the pad group headers */
 .group h3 { display: flex; align-items: center; gap: 10px; min-height: 22px; }
-.group h3 .swap, .group h3 .octave { display: flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; }
-.group h3 .octave { margin-left: auto; }
+.group h3 .octave { display: flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; margin-left: auto; }
 .group h3 button { padding: 0 6px; font-size: 11px; line-height: 18px; color: var(--dim); }
-.group h3 button:disabled { opacity: .35; cursor: default; }
-.group h3 .inst { color: var(--text); font-size: 12px; min-width: 92px; text-align: center; }
 .group h3 .oct { color: var(--text); font-size: 12px; min-width: 40px; text-align: center; }
+.inst-select { text-transform: none; letter-spacing: 0; font-size: 12px; padding: 2px 4px; }
 
 /* tutorial drawer (slides in from the right; the page underneath stays usable) */
-.tut-btn { padding: 5px 10px; font-size: 13px; }
-.tut-btn.open { background: var(--accent); color: #000; border-color: var(--accent); }
 .drawer {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 92vw); z-index: 8;
   background: var(--panel); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0,0,0,.45);
@@ -210,7 +243,7 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; }
   body.tut-open { margin-right: min(440px, 92vw); }
 }
 
-/* zoom controls (ruler row) and the strip that shows which part of the minute is on screen */
+/* zoom controls (ruler row) and the strip that shows which part of the beat is on screen */
 .ruler-row .head { gap: 8px; }
 .zoom { display: flex; align-items: center; gap: 3px; margin-left: auto; }
 .zoom button { padding: 1px 7px; font-size: 12px; line-height: 18px; }
@@ -235,10 +268,6 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; }
 /* ---------- touch ---------- */
 button { touch-action: manipulation; }                 /* no double-tap page zoom on pads/buttons */
 .timeline .lane { touch-action: none; }                /* the timeline handles its own pinch/pan */
-.touch-help { display: none; }
-@media (hover: none) and (pointer: coarse) {
-  .touch-help { display: block; color: var(--text); margin-bottom: 8px; }
-}
 
 /* ---------- phone layout ---------- */
 @media (max-width: 640px) {
@@ -249,11 +278,12 @@ button { touch-action: manipulation; }                 /* no double-tap page zoo
   .transport { flex-wrap: wrap; gap: 6px; width: 100%; }
   .transport button { padding: 6px 9px; }
   .clock { font-size: 15px; min-width: 0; margin-left: auto; }
-  .options { margin-left: 0; gap: 8px 12px; flex-wrap: wrap; width: 100%; }
-  .editbar { margin: 8px 10px 0; gap: 5px; }
-  .editbar .files { margin-left: 0; flex-wrap: wrap; }
-  .editbar .sep { display: none; }
-  #selInfo { width: 100%; margin: 2px 0 0; }
+  .tools { margin-left: 0; width: 100%; }
+  .menu-wrap { margin-left: auto; }
+  .menu { position: fixed; left: 8px; right: 8px; top: auto; width: auto; max-height: 75vh; overflow-y: auto; }
+  .menu button, .menu label { padding: 9px 8px; }
+  .selbar { margin: 8px 10px 0; gap: 5px; }
+  .selbar.show #selInfo { width: 100%; margin: 0; }
   .timeline { margin: 10px; }
   .head { padding: 4px; gap: 4px; }
   .ruler-row .head { flex-wrap: wrap; }
@@ -263,11 +293,8 @@ button { touch-action: manipulation; }                 /* no double-tap page zoo
   .zoom button { padding: 2px 8px; }
   #zoomLabel { display: none; }
   .layer .head { gap: 3px; }
-  .layer .name { width: 100%; font-size: 12px; padding: 2px 4px; }
-  .layer .arm, .layer .toggle, .layer .clear, .layer .dup, .layer .del {
-    min-width: 0; padding: 3px 5px; font-size: 11px;
-  }
-  .layer .count { display: none; }
+  .layer .name { flex: 1 1 100%; width: 100%; font-size: 12px; padding: 2px 4px; }
+  .layer .arm, .layer .toggle, .layer .more { min-width: 0; padding: 3px 6px; font-size: 11px; }
   .layer .lane { height: auto; min-height: 84px; }
   .viewbar { height: 16px; margin: -4px 10px 10px calc(10px + var(--head-w)); }
   .pads { margin: 0 10px; gap: 10px; }
@@ -275,7 +302,6 @@ button { touch-action: manipulation; }                 /* no double-tap page zoo
   .group h3 { flex-wrap: wrap; }
   .group .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .pad { width: auto; height: 60px; }
-  .help { font-size: 12px; margin: 12px 10px 20px; }
 }
 
 /* ---------- floating mini player ---------- */

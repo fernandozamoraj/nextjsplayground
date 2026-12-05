@@ -1,5 +1,5 @@
 // DesktopBeats: starter beats. Classic hip-hop patterns (genre staples, not copies of any song),
-// written as 16-step bars and repeated across the minute (plus an 80s-style norteño polka). Steps can be fractional (trap hat rolls).
+// written as 16-step bars and repeated across the beat (plus an 80s-style norteño polka). Steps can be fractional (trap hat rolls).
 // Bass/piano numbers are scale degrees on the keys: 0=C 1=D 2=E♭ 3=F 4=G 5=A♭ 6=B♭ (7=C5 on piano).
 'use strict';
 

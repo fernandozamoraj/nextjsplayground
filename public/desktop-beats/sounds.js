@@ -68,6 +68,22 @@ const Sounds = (() => {
   }
 
   const byId = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
+
+  // How long each bass/melody voice is held when a note has no length of its own (older beats,
+  // starter beats). Sustained voices hold this long; DECAYS voices ring out over about this long.
+  const HOLD = {
+    lead: 0.6, accordion: 0.75, organ: 0.8, strings: 1.3, synthbass: 0.45, sub: 0.9,
+    piano: 2.1, pluck: 0.7, bass: 1.5, pluckbass: 0.6,
+  };
+  const DECAYS = new Set(['piano', 'pluck', 'bass', 'pluckbass']);   // a long note can't ring past this
+  const RELEASE = {
+    lead: 0.25, accordion: 0.12, organ: 0.08, strings: 0.45, synthbass: 0.12, sub: 0.3,
+    piano: 0.25, pluck: 0.12, bass: 0.1, pluckbass: 0.1,
+  };
+  const MAX_HOLD = 30;                                  // a key held down: at most the whole beat
+  const canHold = id => byId[id]?.type in HOLD;
+  // Seconds a note lasts on the timeline: its own length, or the voice's usual one (0 for drums).
+  const noteLen = ev => (canHold(ev.s) ? ev.d ?? HOLD[byId[ev.s].type] : 0);
   const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
 
   // Which sound a keyboard key plays with the current instruments and octave (null if not a sound key).
@@ -215,7 +231,7 @@ const Sounds = (() => {
         o.connect(g).connect(master);
         o.start(t); o.stop(t + 0.5);
       },
-      bass(t, s) {
+      bass(t, s, out, len) {
         const f = hz(s.midi);
         const o = ac.createOscillator();
         o.type = 'sine';
@@ -229,14 +245,15 @@ const Sounds = (() => {
         g.gain.exponentialRampToValueAtTime(0.6, t + 0.005);
         g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
         choke('bass', t, { gain: g, end: t + 1.5 });
-        o.connect(drive).connect(ws).connect(lp).connect(g).connect(master);
+        o.connect(drive).connect(ws).connect(lp).connect(g).connect(out);
         o.start(t); o.stop(t + 1.55);
+        track(o, t + 1.55);
       },
-      piano(t, s) {
+      piano(t, s, out) {
         const f = hz(s.midi);
-        const out = ac.createGain(); out.gain.value = 0.32;
+        const mix = ac.createGain(); mix.gain.value = 0.32;
         const lp = filter('lowpass', 4000);
-        out.connect(lp).connect(master);
+        mix.connect(lp).connect(out);
         const amps = [1, 0.45, 0.25, 0.12, 0.06];
         amps.forEach((a, i) => {
           const k = i + 1;
@@ -248,38 +265,39 @@ const Sounds = (() => {
           g.gain.setValueAtTime(0.0001, t);
           g.gain.exponentialRampToValueAtTime(a, t + 0.004);
           g.gain.exponentialRampToValueAtTime(0.001, t + dec);
-          o.connect(g).connect(out);
+          o.connect(g).connect(mix);
           o.start(t); o.stop(t + dec + 0.05);
+          track(o, t + dec + 0.05);
         });
       },
 
       // ----- melody instruments -----
       // Synth lead: two detuned saws through a resonant filter that opens on each note.
-      lead(t, s) {
+      lead(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.2, 0.008, 0.25, 0.55, 0.6, 0.25);
+        const { g, end } = adsr(t, 0.2, 0.008, 0.25, 0.55, len ?? HOLD.lead, 0.25);
         const lp = filter('lowpass', f * 2, 5);
         lp.frequency.setValueAtTime(f * 2, t);
         lp.frequency.exponentialRampToValueAtTime(Math.min(f * 8, 8000), t + 0.02);
         lp.frequency.exponentialRampToValueAtTime(f * 3, t + 0.4);
-        lp.connect(g).connect(master);
+        lp.connect(g).connect(out);
         for (const c of [-7, 7]) osc('sawtooth', f, c, t, end).connect(lp);
       },
       // Accordion: three slightly detuned reeds (the "musette" shimmer) plus a gentle bellows tremolo.
-      accordion(t, s) {
+      accordion(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.15, 0.04, 0.1, 0.85, 0.75, 0.12);
+        const { g, end } = adsr(t, 0.15, 0.04, 0.1, 0.85, len ?? HOLD.accordion, 0.12);
         const hp = filter('highpass', 250), lp = filter('lowpass', 3200);
         const trem = ac.createGain(); trem.gain.value = 0.85;
         lfo(5, 0.15, t, end).connect(trem.gain);
-        hp.connect(lp).connect(trem).connect(g).connect(master);
+        hp.connect(lp).connect(trem).connect(g).connect(out);
         for (const c of [-11, 0, 11]) osc('sawtooth', f, c, t, end).connect(hp);
       },
       // Organ: stacked sine "drawbars" with a little vibrato, like a rotating speaker.
-      organ(t, s) {
+      organ(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.12, 0.01, 0.05, 0.95, 0.8, 0.08);
-        g.connect(master);
+        const { g, end } = adsr(t, 0.12, 0.01, 0.05, 0.95, len ?? HOLD.organ, 0.08);
+        g.connect(out);
         const vib = lfo(6.5, 6, t, end);
         [[1, 1], [2, 0.7], [3, 0.5], [4, 0.3], [6, 0.2]].forEach(([k, a]) => {
           const o = osc('sine', f * k, 0, t, end);
@@ -289,21 +307,21 @@ const Sounds = (() => {
         });
       },
       // Pluck: a bright saw whose filter snaps shut, like a plucked string or a synth "pluck".
-      pluck(t, s) {
+      pluck(t, s, out, len) {
         const f = hz(s.midi);
         const lp = filter('lowpass', f * 12, 2);
         lp.frequency.setValueAtTime(Math.min(f * 12, 9000), t);
         lp.frequency.exponentialRampToValueAtTime(f * 1.2, t + 0.3);
         const g = decayGain(t, 0.65, 0.7);
-        lp.connect(g).connect(master);
+        lp.connect(g).connect(out);
         osc('sawtooth', f, 0, t, t + 0.75).connect(lp);
       },
       // Strings: four detuned saws, slow attack, vibrato that fades in.
-      strings(t, s) {
+      strings(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.09, 0.25, 0.3, 0.8, 1.3, 0.45);
+        const { g, end } = adsr(t, 0.09, 0.25, 0.3, 0.8, len ?? HOLD.strings, 0.45);
         const lp = filter('lowpass', 2600);
-        lp.connect(g).connect(master);
+        lp.connect(g).connect(out);
         const vib = lfo(5.5, 0, t, end);
         vib.depth.setValueAtTime(0, t);
         vib.depth.linearRampToValueAtTime(7, t + 0.5);
@@ -316,49 +334,55 @@ const Sounds = (() => {
 
       // ----- bass instruments (one note at a time, like the 808) -----
       // Synth bass: saw + square through a squelchy resonant filter.
-      synthbass(t, s) {
+      synthbass(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.3, 0.005, 0.25, 0.5, 0.45, 0.12);
+        const { g, end } = adsr(t, 0.3, 0.005, 0.25, 0.5, len ?? HOLD.synthbass, 0.12);
         const lp = filter('lowpass', f * 1.5, 7);
         lp.frequency.setValueAtTime(f * 1.5, t);
         lp.frequency.exponentialRampToValueAtTime(Math.min(f * 10, 2500), t + 0.015);
         lp.frequency.exponentialRampToValueAtTime(f * 2, t + 0.35);
         choke('bass', t, { gain: g, end });
-        lp.connect(g).connect(master);
+        lp.connect(g).connect(out);
         osc('sawtooth', f, 0, t, end).connect(lp);
         osc('square', f, 5, t, end).connect(lp);
       },
       // Pluck bass: round triangle tone with a quick filter decay, like a picked electric bass.
-      pluckbass(t, s) {
+      pluckbass(t, s, out, len) {
         const f = hz(s.midi);
         const lp = filter('lowpass', 1800, 1.5);
         lp.frequency.setValueAtTime(1800, t);
         lp.frequency.exponentialRampToValueAtTime(250, t + 0.3);
         const g = decayGain(t, 0.75, 0.6);
         choke('bass', t, { gain: g, end: t + 0.6 });
-        lp.connect(g).connect(master);
+        lp.connect(g).connect(out);
         osc('triangle', f, 0, t, t + 0.65).connect(lp);
         osc('sine', f, 0, t, t + 0.65).connect(lp);
       },
       // Deep sub: a clean sine with a touch of saturation so it still shows up on laptop speakers.
-      sub(t, s) {
+      sub(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.3, 0.01, 0.2, 0.8, 0.9, 0.3);
+        const { g, end } = adsr(t, 0.3, 0.01, 0.2, 0.8, len ?? HOLD.sub, 0.3);
         const drive = ac.createGain(); drive.gain.value = 1.3;
         const ws = ac.createWaveShaper(); ws.curve = SHAPER;
         choke('bass', t, { gain: g, end });
-        drive.connect(ws).connect(g).connect(master);
+        drive.connect(ws).connect(g).connect(out);
         osc('sine', f, 0, t, end).connect(drive);
       },
     };
 
     // Envelope: rise to `peak` over `a`, fall to `sus`×peak over `d`, hold until `len`, then fade over `r`.
+    // A note shorter than a + d lets go partway through the decay.
     function adsr(t, peak, a, d, sus, len, r) {
       const g = ac.createGain(), p = g.gain, hold = Math.max(peak * sus, 0.0002);
+      len = Math.max(len, a);
       p.setValueAtTime(0.0001, t);
       p.exponentialRampToValueAtTime(peak, t + a);
-      p.exponentialRampToValueAtTime(hold, t + a + d);
-      p.setValueAtTime(hold, t + len);
+      if (len > a + d) {
+        p.exponentialRampToValueAtTime(hold, t + a + d);
+        p.setValueAtTime(hold, t + len);
+      } else if (len > a) {
+        p.exponentialRampToValueAtTime(peak * Math.pow(sus, (len - a) / d), t + len);
+      }
       p.exponentialRampToValueAtTime(0.0001, t + len + r);
       return { g, end: t + len + r };
     }
@@ -371,7 +395,23 @@ const Sounds = (() => {
       o.detune.value = cents;
       o.start(t);
       o.stop(end + 0.02);
-      return o;
+      return track(o, end + 0.02);
+    }
+
+    // The voice being built: its sources, so a held note can stop them early when it is let go.
+    let building = null;
+    function track(src, end) {
+      if (building) building.push([src, end]);
+      return src;
+    }
+    // Let go of a note at `at`: fade its gate over `r` and stop its sources once silent.
+    function letGo(v, at, r) {
+      if (v.done) return;
+      v.done = true;
+      const p = v.gate.gain;
+      p.setValueAtTime(1, at);
+      p.linearRampToValueAtTime(0, at + r);
+      for (const [src, end] of v.srcs) if (at + r + 0.02 < end) src.stop(at + r + 0.02);
     }
 
     // A slow sine "wobble" for vibrato/tremolo. Returns its depth gain node (connect it to a param);
@@ -386,9 +426,32 @@ const Sounds = (() => {
     }
 
     return {
-      play(id, t) {
+      // len: how long the note is held, in seconds (undefined = the instrument's usual length).
+      // Infinity holds it until the returned voice's release() is called (a key or pad held down).
+      // Returns null for drums, which always play out.
+      play(id, t, len) {
         const s = byId[id];
-        if (s) voices[s.type](t, s);
+        if (!s) return null;
+        if (!(s.type in HOLD)) { voices[s.type](t, s); return null; }
+        const gate = ac.createGain();
+        gate.connect(master);
+        const sustained = !DECAYS.has(s.type);
+        const held = len === Infinity;
+        building = [];
+        voices[s.type](t, s, gate, sustained ? (held ? MAX_HOLD : len) : undefined);
+        const v = { gate, srcs: building, done: false };
+        building = null;
+        const r = RELEASE[s.type];
+        if (!held && len != null && !sustained) letGo(v, t + Math.max(len, 0.02), r);   // cut a ringing note
+        return {
+          release(at) {
+            if (at >= t) return letGo(v, Math.max(at, t + 0.02), r);
+            if (v.done) return;                             // let go before it began: it never sounds
+            v.done = true;
+            gate.gain.setValueAtTime(0, at);
+            for (const [src] of v.srcs) src.stop(at);
+          },
+        };
       },
       // Metronome tick; accent on the first beat of the bar. Returns its gain node so a
       // pending tick (e.g. a count-in that was stopped) can be silenced.
@@ -416,9 +479,14 @@ const Sounds = (() => {
     return ctx;
   }
 
-  function play(id, when) {
-    if (!live) return;
-    live.play(id, Math.max(when ?? ctx.currentTime, ctx.currentTime));
+  function play(id, when, len) {
+    if (!live) return null;
+    return live.play(id, Math.max(when ?? ctx.currentTime, ctx.currentTime), len);
+  }
+  // Start a note now and keep it sounding until the returned voice is released (null for drums).
+  function hold(id) {
+    const v = play(id, undefined, Infinity);
+    return v && { release: () => v.release(ctx.currentTime) };
   }
 
   function click(when, accent) {
@@ -426,7 +494,7 @@ const Sounds = (() => {
   }
 
   // ---------- render to WAV ----------
-  // events: [{ t, s }], seconds: length of the file. Resolves to a 16-bit stereo 44.1 kHz WAV Blob.
+  // events: [{ t, s, d? }] (d = note length), seconds: length of the file. Resolves to a 16-bit stereo 44.1 kHz WAV Blob.
   async function renderWav(events, seconds) {
     return encodeWav(await renderBuffer(events, seconds));
   }
@@ -436,7 +504,7 @@ const Sounds = (() => {
     const rate = 44100;
     const oc = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
     const eng = makeEngine(oc);
-    for (const ev of [...events].sort((a, b) => a.t - b.t)) eng.play(ev.s, ev.t);   // in order, for chokes
+    for (const ev of [...events].sort((a, b) => a.t - b.t)) eng.play(ev.s, ev.t, ev.d);   // in order, for chokes
     return oc.startRendering();
   }
 
@@ -468,7 +536,7 @@ const Sounds = (() => {
 
   return {
     SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, BASS_KEYS, MELODY_KEYS, OCTAVES,
-    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, click, renderWav, renderBuffer,
+    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, click, renderWav, renderBuffer, canHold, noteLen,
     get ctx() { return ctx; },
   };
 })();

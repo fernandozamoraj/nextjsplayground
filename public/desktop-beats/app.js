@@ -1,9 +1,9 @@
-// DesktopBeats: 1-minute multi-layer beat recorder.
+// DesktopBeats: 30-second multi-layer beat recorder.
 'use strict';
 
 (() => {
-  const VERSION = '0.13.0';
-  const DURATION = 60;                 // seconds on the timeline
+  const VERSION = '0.15.0';
+  const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
   const $ = sel => document.querySelector(sel);
@@ -159,10 +159,7 @@
           <button class="arm" title="Record into this layer">●</button>
           <input class="name" type="text" maxlength="24">
           <button class="toggle ${layer.on ? 'on' : 'off'}" title="Turn this layer on/off">${layer.on ? 'ON' : 'OFF'}</button>
-          <button class="clear" title="Clear all hits in this layer">Clear</button>
-          <button class="dup" title="Duplicate this layer (copy goes right below it)">⧉ Dup</button>
-          <button class="del" title="Delete this layer">✕</button>
-          <span class="count"></span>
+          <button class="more" title="Clear, duplicate or delete this layer">⋯</button>
         </div>
         <div class="lane"><canvas></canvas></div>`;
       row.querySelector('.name').value = layer.name;
@@ -183,7 +180,7 @@
     for (let n = 2; names.has(name); n++) name = `${base.slice(0, 24 - String(n).length - 1)} ${n}`;
     const copy = {
       id: nextId++, name, on: layer.on,
-      events: layer.events.map(({ t, s }) => ({ t, s })),
+      events: layer.events.map(e => ({ ...e })),
       mutes: layer.mutes.map(([a, b]) => [a, b]),
     };
     state.layers.splice(state.layers.indexOf(layer) + 1, 0, copy);
@@ -195,7 +192,7 @@
   const hitsText = layer => `${layer.events.length} hit${layer.events.length === 1 ? '' : 's'}`;
 
   function updateCount(layer) {
-    layer.el.querySelector('.count').textContent = hitsText(layer);
+    layer.el.querySelector('.more').title = `${hitsText(layer)} · clear, duplicate or delete this layer`;
   }
 
   function onLayerClick(e) {
@@ -209,7 +206,36 @@
       btn.className = `toggle ${layer.on ? 'on' : 'off'}`;
       btn.textContent = layer.on ? 'ON' : 'OFF';
       dirty.add(layer);
-    } else if (btn?.classList.contains('clear')) {
+    } else if (btn?.classList.contains('more')) {
+      openLayerMenu(layer, btn);
+      return;
+    } else if (!e.target.classList.contains('name')) {
+      arm(layer);                                   // arm button or anywhere on the row
+    }
+    save();
+  }
+
+  // ---------- the ⋯ menu on a layer ----------
+  let menuLayer = null;
+  function openLayerMenu(layer, btn) {
+    const m = $('#layerMenu');
+    if (!m.hidden && menuLayer === layer) return closeLayerMenu();
+    closeMenu();
+    menuLayer = layer;
+    $('#layerMenuTitle').textContent = `${layer.name} · ${hitsText(layer)}`;
+    m.querySelector('[data-layer-act=clear]').disabled = !layer.events.length;
+    m.hidden = false;
+    const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = `${Math.min(r.left, innerWidth - w - 8)}px`;
+    m.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
+  }
+  function closeLayerMenu() {
+    $('#layerMenu').hidden = true;
+    menuLayer = null;
+  }
+
+  function layerAction(kind, layer) {
+    if (kind === 'clear') {
       if (!layer.events.length) return;
       ask({
         title: 'Clear layer?',
@@ -223,10 +249,9 @@
         afterEdit();
       });
       return;
-    } else if (btn?.classList.contains('dup')) {
+    } else if (kind === 'dup') {
       duplicateLayer(layer);
-      return;
-    } else if (btn?.classList.contains('del')) {
+    } else if (kind === 'del') {
       if (state.layers.length === 1) {
         ask({ title: "Can't delete", message: 'You need at least one layer. Use Clear to empty it instead.', cancel: null });
         return;
@@ -245,11 +270,7 @@
         renderLayers();
         afterEdit();
       });
-      return;
-    } else if (!e.target.classList.contains('name')) {
-      arm(layer);                                   // arm button or anywhere on the row
     }
-    save();
   }
 
   function arm(layer) {
@@ -263,6 +284,14 @@
     const ct = Sounds.ctx.currentTime, p = state.prevSeg;
     if (p && ct < state.t0) return p.offset + (ct - p.t0);      // the last pass hasn't finished sounding
     return Math.max(state.offset, state.offset + ct - state.t0);
+  }
+
+  // Notes the scheduler started that may still be sounding, so Stop can cut long ones.
+  let sounding = [];
+  function silenceNotes() {
+    const t = Sounds.ctx?.currentTime ?? 0;
+    for (const n of sounding) if (n.end > t) n.v.release(t);
+    sounding = [];
   }
 
   // ---------- grid / snap ----------
@@ -308,7 +337,7 @@
     state.queue = [];
     for (const l of state.layers)
       for (const ev of l.events)
-        if (ev.t > state.schedPos) state.queue.push({ t: ev.t, s: ev.s, layer: l });
+        if (ev.t > state.schedPos) state.queue.push({ t: ev.t, s: ev.s, layer: l, ev });
     state.queue.sort((a, b) => a.t - b.t);
     state.qi = 0;
   }
@@ -319,6 +348,7 @@
       return updateTransport();
     }
     state.position = rewind ? 0 : Math.min(now(), DURATION);
+    silenceNotes();
     state.prevSeg = null;
     state.passUndo = false;
     for (const n of state.countInNodes) n?.disconnect();   // silence count-in clicks still to come
@@ -351,6 +381,7 @@
     if (now() >= DURATION) return stop(true);
     const horizon = ctx.currentTime + LOOKAHEAD;
     const beat = 60 / state.bpm;
+    if (sounding.length > 64) sounding = sounding.filter(n => n.end > ctx.currentTime);
     for (let pass = 0; pass < 8; pass++) {
       const L = loopRange();
       const looping = L && state.offset < L.b - 1e-6;     // this pass runs into the loop end
@@ -360,7 +391,10 @@
         const when = state.t0 + (ev.t - state.offset);
         if (when > horizon || ev.t >= end) break;
         // ON/OFF and muted segments are checked as each hit is scheduled, so changes apply mid-play.
-        if (ev.layer.on && state.layers.includes(ev.layer) && !isMuted(ev.layer, ev.t)) Sounds.play(ev.s, when);
+        if (ev.layer.on && state.layers.includes(ev.layer) && !isMuted(ev.layer, ev.t)) {
+          const v = Sounds.play(ev.s, when, ev.ev.d);
+          if (v) sounding.push({ v, end: when + Sounds.noteLen(ev.ev) + 1 });
+        }
         state.qi++;
       }
       if (state.metronome) {
@@ -444,15 +478,15 @@
     $('#btnFill').disabled = !lp.on;
   }
 
-  // ⟳ Fill minute: copy the looped bars over the whole minute, on every layer.
+  // ⟳ Fill the beat: copy the looped bars over the whole beat, on every layer.
   async function fillFromLoop() {
     const L = loopRange();
     if (!L) return;
     const len = L.b - L.a;
     const outside = state.layers.reduce((n, l) => n + l.events.filter(e => e.t < L.a || e.t >= L.b).length, 0);
     if (outside && !(await ask({
-      title: 'Fill the minute with the loop?',
-      message: `Copies bars ${state.loop.a + 1}–${state.loop.b} across the whole minute on every layer. ` +
+      title: 'Fill the beat with the loop?',
+      message: `Copies bars ${state.loop.a + 1}–${state.loop.b} across the whole beat on every layer. ` +
         `The ${outside} hits outside the loop are replaced. (Undo with ⌘Z.)`,
       ok: 'Fill', danger: true,
     }))) return;
@@ -463,7 +497,7 @@
       for (let k = -Math.ceil(L.a / len); L.a + k * len < DURATION; k++) {
         for (const e of inside) {
           const t = roundMs(e.t + k * len);
-          if (t >= 0 && t < DURATION) out.push(k === 0 ? e : { t, s: e.s });   // keep the originals
+          if (t >= 0 && t < DURATION) out.push(k === 0 ? e : { ...e, t });     // keep the originals
         }
       }
       l.events = out;
@@ -551,19 +585,20 @@
   // ---------- playing sounds ----------
   function hit(id) {
     Sounds.init();
-    Sounds.play(id);
+    const held = { voice: Sounds.hold(id), at: Sounds.ctx.currentTime, ev: null, layer: null };
     flashPad(id);
-    if (state.mode !== 'recording') return;
+    if (state.mode !== 'recording') return held;
     const layer = armed();
     // During the count-in, only a hit just ahead of the downbeat counts (it lands on the start).
-    if (!layer || Sounds.ctx.currentTime < state.countInEnd - beatLen() / 2) return;
+    if (!layer || Sounds.ctx.currentTime < state.countInEnd - beatLen() / 2) return held;
+    held.at = Math.max(held.at, state.t0);                 // a note played early starts on the downbeat
     let t = snapT(now());
     const L = loopRange();
     // Snapped onto the loop end = meant for the downbeat of the next pass.
     if (L && t >= L.b - 1e-6 && t < L.b + beatLen()) t = roundMs(L.a + (t - L.b));
-    if (t >= DURATION) return;
+    if (t >= DURATION) return held;
     // With snap on, playing the same sound on the same grid spot again doesn't stack a duplicate.
-    if (state.snap && layer.events.some(e => e.s === id && Math.abs(e.t - t) < 0.001)) return;
+    if (state.snap && layer.events.some(e => e.s === id && Math.abs(e.t - t) < 0.001)) return held;
     // First hit of a new loop pass: snapshot first, so ⌘Z takes back one pass at a time
     // (passes where you play nothing don't add an undo step).
     if (state.passUndo && Sounds.ctx.currentTime >= state.t0) {
@@ -576,11 +611,40 @@
     if (L && t > state.schedPos && t < L.b) {
       let i = state.qi;
       while (i < state.queue.length && state.queue[i].t <= t) i++;
-      state.queue.splice(i, 0, { t, s: id, layer });
+      state.queue.splice(i, 0, { t, s: id, layer, ev });
     }
     updateCount(layer);
     dirty.add(layer);
+    Object.assign(held, { ev, layer });
+    return held;
   }
+
+  // ---------- holding a key or pad: the note lasts as long as you hold it ----------
+  const MIN_LEN = 0.05;
+  const holding = new Map();                              // key or pad → what hit() returned
+  function press(src, id) {
+    letGoOf(src);
+    holding.set(src, hit(id));
+  }
+  // Seconds a held note has lasted, as a note length (on the grid when Snap is on).
+  function heldLen(h, snap) {
+    let d = Sounds.ctx.currentTime - h.at;
+    const step = gridStep();
+    if (snap && step) d = Math.max(step, snapT(h.ev.t + d) - h.ev.t);
+    return roundMs(clamp(d, MIN_LEN, DURATION - h.ev.t));
+  }
+  function letGoOf(src) {
+    const h = holding.get(src);
+    if (!h) return;
+    holding.delete(src);
+    h.voice?.release();
+    if (h.ev && Sounds.canHold(h.ev.s)) {
+      h.ev.d = heldLen(h, true);
+      dirty.add(h.layer);
+      save();
+    }
+  }
+  const letGoOfAll = () => [...holding.keys()].forEach(letGoOf);
 
   // Pads are keyed by keyboard key: the bass and melody rows play whichever instrument is selected.
   const padByKey = {};
@@ -597,26 +661,33 @@
         const b = document.createElement('button');
         b.className = 'pad';
         b.innerHTML = `<span class="key">${key}</span><span class="nm"></span>`;
-        b.addEventListener('pointerdown', e => { e.preventDefault(); hit(Sounds.soundForKey(key, state)); });
+        b.addEventListener('pointerdown', e => { e.preventDefault(); press(b, Sounds.soundForKey(key, state)); });
+        for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => letGoOf(b));
         g.querySelector('.grid').appendChild(b);
         padByKey[key] = b;
       }
       return g;
     };
-    const swap = (which, label) =>
-      `<span class="swap" data-swap="${which}"><button data-step="-1" title="Previous ${label}">◀</button>` +
-      `<b class="inst"></b><button data-step="1" title="Next ${label}">▶</button></span>`;
+    // "Select instrument" dropdowns (Tab / Shift+Tab / 1–6 still work from the keyboard).
+    const pick = (which, list, label) =>
+      `<select class="inst-select" data-inst="${which}" title="${label}" aria-label="${label}">` +
+      list.map((inst, i) => `<option value="${i}">${inst.name}</option>`).join('') + '</select>';
     group('Drums', Sounds.DRUM_KEYS);
-    group('Bass', Sounds.BASS_KEYS, swap('bass', 'bass sound (Shift+Tab)'));
-    group('Melody', Sounds.MELODY_KEYS, swap('melody', 'instrument (Tab, or keys 1–6)') +
+    group('Bass', Sounds.BASS_KEYS, pick('bass', Sounds.BASS_INSTRUMENTS, 'Bass sound (Shift+Tab)'));
+    group('Melody', Sounds.MELODY_KEYS, pick('melody', Sounds.MELODY_INSTRUMENTS, 'Melody instrument (Tab, or 1–6)') +
       `<span class="octave"><button data-oct="-1" title="Octave down (,)">−</button>` +
       `<b class="oct"></b><button data-oct="1" title="Octave up (.)">+</button></span>`);
     box.onclick = e => {
-      const b = e.target.closest('button[data-step], button[data-oct]');
+      const b = e.target.closest('button[data-oct]');
       if (!b) return;
       b.blur();
-      if (b.dataset.oct) return shiftOctave(+b.dataset.oct);
-      cycleInst(b.closest('.swap').dataset.swap, +b.dataset.step);
+      shiftOctave(+b.dataset.oct);
+    };
+    box.onchange = e => {
+      const sel = e.target.closest('select[data-inst]');
+      if (!sel) return;
+      sel.blur();                                          // keep the keyboard for playing
+      setInst(sel.dataset.inst, +sel.value);
     };
     refreshPads();
   }
@@ -629,9 +700,8 @@
       b.querySelector('.nm').textContent = s.short;
       b.title = s.name;
     }
-    const mel = Sounds.MELODY_INSTRUMENTS[state.melodyInst], bass = Sounds.BASS_INSTRUMENTS[state.bassInst];
-    $('#pads [data-swap=melody] .inst').textContent = `${state.melodyInst + 1} · ${mel.name}`;
-    $('#pads [data-swap=bass] .inst').textContent = bass.name;
+    $('#pads [data-inst=melody]').value = state.melodyInst;
+    $('#pads [data-inst=bass]').value = state.bassInst;
     $('#pads .oct').textContent = state.octave ? `Oct ${state.octave > 0 ? '+' : '−'}1` : 'Oct 0';
     $('#pads [data-oct="-1"]').disabled = state.octave <= Sounds.OCTAVES[0];
     $('#pads [data-oct="1"]').disabled = state.octave >= Sounds.OCTAVES[Sounds.OCTAVES.length - 1];
@@ -666,8 +736,8 @@
     b._t = setTimeout(() => b.classList.remove('hit'), 110);
   }
 
-  // ---------- zoom: which part of the minute is on screen ----------
-  // view.start..view.start+view.span seconds fill the lane width. Full minute = zoomed out.
+  // ---------- zoom: which part of the beat is on screen ----------
+  // view.start..view.start+view.span seconds fill the lane width. Whole beat = zoomed out.
   const MIN_SPAN = 4;                                     // most zoomed in: ~2 bars at 120 BPM
   const view = { start: 0, span: DURATION };
   const tToX = (t, w) => ((t - view.start) / view.span) * w;
@@ -861,11 +931,20 @@
   // Each sound gets its own height in the lane.
   const hitY = (s, h) => 4 + (Sounds.byId[s].index / (Sounds.SLOTS - 1)) * (h - 12);
 
-  function drawHit(g, t, s, w, h, selected) {
+  function drawHit(g, t, s, w, h, selected, len = 0) {
     const x = tToX(t, w), y = hitY(s, h);
-    if (x < -8 || x > w + 8) return;                      // off screen while zoomed in
-    if (selected) { g.fillStyle = '#fff'; g.fillRect(x - 3, y - 2, 7, 10); }
-    g.fillStyle = Sounds.byId[s].color;
+    const x1 = len ? Math.max(tToX(t + len, w), x + 3) : x;
+    if (x1 < -8 || x > w + 8) return;                     // off screen while zoomed in
+    const color = Sounds.byId[s].color, a = g.globalAlpha;
+    if (len) {                                            // the note's length: a bar with an end cap
+      if (selected) { g.fillStyle = '#fff'; g.fillRect(x - 2, y - 2, x1 - x + 4, 10); }
+      g.fillStyle = color;
+      g.globalAlpha = a * 0.5;
+      g.fillRect(x, y + 1, x1 - x, 4);
+      g.globalAlpha = a;
+      g.fillRect(x1 - 2, y, 2, 6);
+    } else if (selected) { g.fillStyle = '#fff'; g.fillRect(x - 3, y - 2, 7, 10); }
+    g.fillStyle = color;
     g.fillRect(x - 1, y, 3, 6);
   }
 
@@ -903,11 +982,11 @@
     for (const ev of layer.events) {
       if (dragging && !edit.copy && selection.has(ev)) continue;   // being moved: drawn at the new spot
       g.globalAlpha = isMuted(layer, ev.t) ? base * 0.3 : base;    // muted hits stay visible, dimmed
-      drawHit(g, ev.t, ev.s, w, h, selection.has(ev));
+      drawHit(g, ev.t, ev.s, w, h, selection.has(ev), Sounds.noteLen(ev));
     }
     if (dragging) {                                                  // preview of where the drop lands
       g.globalAlpha = 0.85;
-      for (const m of edit.group) if (m.li + edit.dl === li) drawHit(g, m.ev.t + edit.dt, m.ev.s, w, h, true);
+      for (const m of edit.group) if (m.li + edit.dl === li) drawHit(g, m.ev.t + edit.dt, m.ev.s, w, h, true, Sounds.noteLen(m.ev));
     }
     if (!layer.on) {
       g.globalAlpha = 1;
@@ -1003,7 +1082,9 @@
   // ---------- what is this hit? (hover label + pad highlight) ----------
   // e.g. "808 Kick · 0:02.500 · key A"
   const describeHit = (ev, layer) =>
-    `${Sounds.byId[ev.s].name} · ${fmtMs(ev.t)} · key ${Sounds.byId[ev.s].key.toUpperCase()}` +
+    `${Sounds.byId[ev.s].name} · ${fmtMs(ev.t)}` +
+    (Sounds.canHold(ev.s) ? ` · ${Sounds.noteLen(ev).toFixed(2)} s` : '') +
+    ` · key ${Sounds.byId[ev.s].key.toUpperCase()}` +
     (layer && isMuted(layer, ev.t) ? ' · muted' : '');
 
   let hoverId = null;
@@ -1053,6 +1134,9 @@
     const mini = $('#miniClock');
     mini.textContent = $('#clock').textContent;
     mini.classList.toggle('counting', !!counting);
+    for (const h of holding.values()) {
+      if (h.ev && Sounds.canHold(h.ev.s)) { h.ev.d = heldLen(h, false); dirty.add(h.layer); }
+    }
     for (const l of dirty) if (state.layers.includes(l)) drawLane(l);
     dirty.clear();
     requestAnimationFrame(frame);
@@ -1158,17 +1242,27 @@
     while (i < state.layers.length - 1 && clientY >= state.layers[i].canvas.getBoundingClientRect().bottom) i++;
     return i;
   }
-  function hitTest(layer, cx, cy) {
+  // What's under the pointer: { ev, part } where part is 'head' (the start), 'body' (along the bar)
+  // or 'end' (the end of a note's bar, which stretches it). null if nothing.
+  function grabAt(layer, cx, cy) {
     const r = layer.canvas.getBoundingClientRect();
     const px = cx - r.left, py = cy - r.top;
+    const edge = matchMedia('(pointer: coarse)').matches ? 12 : 6;
     let best = null, bestD = Infinity;
     for (const ev of layer.events) {
-      const dx = Math.abs(px - tToX(ev.t, r.width));
       const dy = Math.abs(py - (hitY(ev.s, r.height) + 3));
-      if (dx <= 5 && dy <= 6 && dx + dy < bestD) { bestD = dx + dy; best = ev; }
+      if (dy > 6) continue;
+      const x0 = tToX(ev.t, r.width), len = Sounds.noteLen(ev);
+      const x1 = len ? Math.max(tToX(ev.t + len, r.width), x0 + 3) : x0;
+      let part = null, d = 0;
+      if (len && x1 - x0 >= 8 && px > x0 + 3 && Math.abs(px - x1) <= edge) { part = 'end'; d = Math.abs(px - x1); }
+      else if (Math.abs(px - x0) <= 5) { part = 'head'; d = Math.abs(px - x0); }
+      else if (len && px > x0 && px < x1) { part = 'body'; d = 6; }
+      if (part && d + dy < bestD) { bestD = d + dy; best = { ev, part }; }
     }
     return best;
   }
+  const hitTest = (layer, cx, cy) => grabAt(layer, cx, cy)?.ev ?? null;
 
   function onLaneDown(e) {
     const lane = e.target.closest('.lane');
@@ -1178,10 +1272,14 @@
     e.preventDefault();
     $('#layers').setPointerCapture(e.pointerId);
     range = null;                                          // any new press replaces the selected section
-    const ev = hitTest(layer, e.clientX, e.clientY);
-    if (ev) {
+    const grab = grabAt(layer, e.clientX, e.clientY), ev = grab?.ev;
+    if (grab?.part === 'end') {                            // stretch: the selected notes change length together
+      if (!selection.has(ev)) selection = new Set([ev]);
+      const group = [...selection].filter(x => Sounds.canHold(x.s)).map(x => ({ ev: x, d0: Sounds.noteLen(x) }));
+      edit = { kind: 'stretch', x0: e.clientX, y0: e.clientY, ev, d0: Sounds.noteLen(ev), group, moved: false };
+    } else if (ev) {
       Sounds.init();
-      Sounds.play(ev.s);                                   // hear what you grabbed
+      Sounds.play(ev.s, undefined, Math.min(Sounds.noteLen(ev), 1.5));   // hear what you grabbed
       if (e.shiftKey) selection.has(ev) ? selection.delete(ev) : selection.add(ev);
       else if (!selection.has(ev)) selection = new Set([ev]);
       edit = { kind: 'move', x0: e.clientX, y0: e.clientY, li0: li, ev, shift: e.shiftKey, moved: false, dt: 0, dl: 0 };
@@ -1198,19 +1296,20 @@
     if (!edit) {                                           // hover: show what a press would do
       const lane = e.target.closest('.lane');
       const layer = lane && state.layers.find(l => l.el.contains(lane));
-      const ev = layer && hitTest(layer, e.clientX, e.clientY);
-      if (layer) lane.style.cursor = ev ? 'grab' : 'crosshair';
+      const grab = layer && grabAt(layer, e.clientX, e.clientY), ev = grab?.ev;
+      if (layer) lane.style.cursor = grab?.part === 'end' ? 'ew-resize' : ev ? 'grab' : 'crosshair';
       if (ev) showTip(ev, layer, e); else hideTip();
       return;
     }
-    hideTip();                                             // no label while dragging
+    if (edit.kind !== 'stretch') hideTip();                // no label while dragging (stretch shows the length)
     if (!edit.moved) {
       if (Math.hypot(e.clientX - edit.x0, e.clientY - edit.y0) < DRAG_PX) return;
       edit.moved = true;
+      if (edit.kind === 'stretch') pushUndo();
       if (edit.kind === 'move') {
         edit.group = [...selection].map(ev => ({ ev, li: state.layers.indexOf(owner(ev)) }));
         if (!edit.group.length) { edit = null; return; }
-        // Keep the whole group inside the minute and inside the layer stack.
+        // Keep the whole group inside the beat and inside the layer stack.
         const ts = edit.group.map(m => m.ev.t), ls = edit.group.map(m => m.li);
         edit.dtMin = -Math.min(...ts);
         edit.dtMax = DURATION - 0.001 - Math.max(...ts);
@@ -1218,7 +1317,15 @@
         edit.dlMax = state.layers.length - 1 - Math.max(...ls);
       }
     }
-    if (edit.kind === 'move') {
+    if (edit.kind === 'stretch') {
+      // The grabbed note's end follows the pointer (onto the grid unless ⌘ is held); the others
+      // in the selection get longer or shorter by the same amount.
+      let d = timeAt(e.clientX) - edit.ev.t;
+      if (state.snap && !e.metaKey) d = snapT(edit.ev.t + d) - edit.ev.t;
+      const delta = Math.max(d, MIN_LEN) - edit.d0;
+      for (const m of edit.group) m.ev.d = roundMs(clamp(m.d0 + delta, MIN_LEN, DURATION - m.ev.t));
+      showTip(edit.ev, owner(edit.ev), e);
+    } else if (edit.kind === 'move') {
       let dt = timeAt(e.clientX) - timeAt(edit.x0);
       // Snap: the hit you grabbed lands on the grid and the rest keep their spacing. Hold ⌘ for free.
       if (state.snap && !e.metaKey) dt = snapT(edit.ev.t + dt) - edit.ev.t;
@@ -1251,7 +1358,14 @@
     const ed = edit;
     edit = null;
     delete document.body.dataset.drag;
-    if (e.type === 'pointerup') {
+    if (ed.kind === 'stretch') {
+      hideTip();
+      if (ed.moved && e.type !== 'pointerup') {           // cancelled (a second finger): put it back
+        for (const m of ed.group) m.ev.d = m.d0;
+        undoStack.pop();
+      }
+      if (ed.moved) afterEdit();
+    } else if (e.type === 'pointerup') {
       if (ed.kind === 'move') {
         if (ed.moved && ed.group) { if (ed.dt || ed.dl) drop(ed); }
         else if (!ed.shift) selection = new Set([ed.ev]);   // plain click on a hit selects just it
@@ -1275,7 +1389,7 @@
     const placed = new Set();
     for (const m of ed.group) {
       const t = Math.round((m.ev.t + ed.dt) * 1000) / 1000;
-      const ev = ed.copy ? { t, s: m.ev.s } : Object.assign(m.ev, { t });
+      const ev = ed.copy ? { ...m.ev, t } : Object.assign(m.ev, { t });
       state.layers[m.li + ed.dl].events.push(ev);
       placed.add(ev);
     }
@@ -1287,7 +1401,7 @@
     if (!selection.size) return false;
     const items = [...selection].map(ev => ({ ev, li: state.layers.indexOf(owner(ev)) }));
     const t0 = Math.min(...items.map(i => i.ev.t)), l0 = Math.min(...items.map(i => i.li));
-    clipboard = items.map(i => ({ t: i.ev.t - t0, s: i.ev.s, dl: i.li - l0 }));
+    clipboard = items.map(i => ({ t: i.ev.t - t0, s: i.ev.s, d: i.ev.d, dl: i.li - l0 }));
     updateEditBar();
     return true;
   }
@@ -1308,7 +1422,7 @@
     for (const c of clipboard) {
       const t = Math.round((at + c.t) * 1000) / 1000;
       if (t >= DURATION) continue;
-      const ev = { t, s: c.s };
+      const ev = c.d != null ? { t, s: c.s, d: c.d } : { t, s: c.s };
       state.layers[Math.min(base + c.dl, state.layers.length - 1)].events.push(ev);
       placed.add(ev);
     }
@@ -1389,11 +1503,13 @@
 
   function updateEditBar() {
     const n = selection.size;
+    const hits = `${n} hit${n === 1 ? '' : 's'}`;
     $('#selInfo').textContent = range
-      ? `Section ${fmt(range.ta)}–${fmt(range.tb)} on ${range.ids.length} layer${range.ids.length === 1 ? '' : 's'}, ${n ? selectionSummary() : 'no hits'}. Mute it, or drag a hit to move them.`
-      : n
-        ? `${selectionSummary()}. Drag to move, hold ⌥ Option while dropping to copy, Delete to remove.`
-        : 'Drag across a lane to select a section. Drag a hit to move it. Point at a hit to see what it is.';
+      ? `${fmt(range.ta)}–${fmt(range.tb)} · ${range.ids.length} layer${range.ids.length === 1 ? '' : 's'} · ${hits}`
+      : n === 1 ? selectionSummary() : n ? hits : '';
+    $('#selbar').classList.toggle('show', !!(n || range));
+    $('#btnSnapSel').disabled = !n;
+    $('#btnLoopSel').disabled = !n && !range;
     markSelectedPads();
     $('#btnMute').disabled = $('#btnUnmute').disabled = !n && !range;
     $('#btnCopy').disabled = $('#btnCut').disabled = $('#btnDelete').disabled = !n;
@@ -1411,7 +1527,7 @@
       bpm: state.bpm, metronome: state.metronome,
       layers: state.layers.map(l => ({
         name: l.name, on: l.on,
-        events: [...l.events].sort((a, b) => a.t - b.t).map(({ t, s }) => ({ t, s })),
+        events: [...l.events].sort((a, b) => a.t - b.t).map(({ t, s, d }) => (d != null ? { t, s, d } : { t, s })),
         mutes: l.mutes.map(([a, b]) => [a, b]),
       })),
     };
@@ -1443,7 +1559,7 @@
       ask({ title: 'Nothing to export', message: 'There are no unmuted hits on layers that are ON.', cancel: null });
       return;
     }
-    const seconds = Math.min(DURATION, Math.max(...events.map(e => e.t))) + 2;
+    const seconds = Math.min(DURATION, Math.max(...events.map(e => e.t + Sounds.noteLen(e)))) + 2;
     const btn = $('#btnExport'), label = btn.textContent;
     exporting = true;
     btn.disabled = true;
@@ -1469,8 +1585,11 @@
       const events = [];
       for (const e of Array.isArray(l?.events) ? l.events : []) {
         const t = +e?.t;
-        if (Sounds.byId[e?.s] && t >= 0 && t < DURATION) events.push({ t: Math.round(t * 1000) / 1000, s: e.s });
-        else skipped++;
+        if (Sounds.byId[e?.s] && t >= 0 && t < DURATION) {
+          const ev = { t: Math.round(t * 1000) / 1000, s: e.s }, d = +e.d;
+          if (Sounds.canHold(e.s) && d > 0) ev.d = roundMs(Math.min(Math.max(d, MIN_LEN), DURATION - ev.t));
+          events.push(ev);
+        } else skipped++;
       }
       return {
         name: String(l?.name || `Layer ${i + 1}`).slice(0, 24), on: l?.on !== false, events,
@@ -1488,7 +1607,7 @@
     }
     if (!(await replaceBeat(beat, `Opening "${file.name}"`, 'Open'))) return;
     if (beat.skipped) {
-      ask({ title: 'Opened with changes', message: `${beat.skipped} hits in the file were unknown sounds or past 1:00 and were left out.`, cancel: null });
+      ask({ title: 'Opened with changes', message: `${beat.skipped} hits in the file were unknown sounds or past 0:${DURATION} and were left out.`, cancel: null });
     }
   }
 
@@ -1534,6 +1653,15 @@
   }
 
   // ---------- input ----------
+  // ---------- ☰ menu ----------
+  function toggleMenu(open = $('#menu').hidden) {
+    $('#menu').hidden = !open;
+    $('#btnMenu').setAttribute('aria-expanded', String(open));
+    $('#btnMenu').classList.toggle('open', open);
+    if (open) closeLayerMenu();
+  }
+  const closeMenu = () => { if (!$('#menu').hidden) toggleMenu(false); };
+
   // ---------- tutorial drawer ----------
   const TUT_KEY = 'desktopBeats.tutorialSeen';
   function toggleTutorial(open = !$('#tutorial').classList.contains('open')) {
@@ -1548,6 +1676,7 @@
   function showMe(sel) {
     const el = document.querySelector(sel);
     if (!el) return;
+    if (el.closest('#menu')) toggleMenu(true);             // it lives in the ☰ menu: open it first
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.remove('tut-flash');
     void el.offsetWidth;                                   // restart the animation
@@ -1580,6 +1709,7 @@
       if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
       return;
     }
+    if (e.key === 'Escape' && (!$('#menu').hidden || !$('#layerMenu').hidden)) { closeMenu(); return closeLayerMenu(); }
     if (e.key === 'Escape' && $('#tutorial').classList.contains('open')) return toggleTutorial(false);
     if (e.key === '?') return toggleTutorial();
     if (e.key === 'Alt') return setCopy(true);
@@ -1604,7 +1734,7 @@
     if (key === ',' || key === '<') return shiftOctave(-1);
     if (key === '.' || key === '>') return shiftOctave(1);
     const id = Sounds.soundForKey(key, state);
-    if (id && !e.repeat) { e.preventDefault(); hit(id); }
+    if (id && !e.repeat) { e.preventDefault(); press('key:' + key, id); }
   }
 
   function init() {
@@ -1632,6 +1762,7 @@
       btnSnap: snapSel, btnExport: exportWav, btnNew: newBeat, btnTutorial: () => toggleTutorial(),
       btnLoop: toggleLoop, btnFill: fillFromLoop, btnZoomIn: () => zoomBy(0.5), btnZoomOut: () => zoomBy(2), btnZoomAll: zoomAll,
       btnMute: () => muteSection(true), btnUnmute: () => muteSection(false),
+      btnSnapSel: snapSel, btnLoopSel: toggleLoop, btnDeselect: clearSelection, btnMenu: () => toggleMenu(),
     };
     $('#tutClose').onclick = () => toggleTutorial(false);
     $('#tutorial').addEventListener('click', e => {
@@ -1646,7 +1777,26 @@
     const styleSel = $('#starterStyle');
     for (const [key, s] of Object.entries(Starters.STYLES)) styleSel.add(new Option(s.label, key));
     styleSel.onchange = () => styleSel.blur();              // keep the keyboard for playing
-    for (const [id, fn] of Object.entries(editButtons)) $('#' + id).onclick = e => { e.currentTarget.blur(); fn(); };
+    for (const [id, fn] of Object.entries(editButtons)) {
+      $('#' + id).onclick = e => {
+        e.currentTarget.blur();
+        if (id !== 'btnMenu' && e.currentTarget.closest('#menu')) closeMenu();   // a menu item was chosen
+        fn();
+      };
+    }
+    $('#layerMenu').addEventListener('click', e => {
+      const b = e.target.closest('button[data-layer-act]');
+      if (!b || !menuLayer) return;
+      const layer = menuLayer;
+      closeLayerMenu();
+      layerAction(b.dataset.layerAct, layer);
+    });
+    // Clicking anywhere else closes the menus; so does scrolling (the layer menu is pinned to its button).
+    document.addEventListener('pointerdown', e => {
+      if (!e.target.closest('.menu-wrap')) closeMenu();
+      if (!e.target.closest('#layerMenu, .layer .more')) closeLayerMenu();
+    }, true);
+    window.addEventListener('scroll', closeLayerMenu, { passive: true });
     $('#fileInput').onchange = e => {
       const file = e.target.files[0];
       e.target.value = '';                                   // so the same file can be picked again
@@ -1660,7 +1810,11 @@
     box.addEventListener('pointerup', onLaneUp);
     box.addEventListener('pointercancel', onLaneUp);
     box.addEventListener('pointerleave', () => { if (!edit) hideTip(); });
-    window.addEventListener('keyup', e => { if (e.key === 'Alt') setCopy(false); });
+    window.addEventListener('keyup', e => {
+      if (e.key === 'Alt') setCopy(false);
+      letGoOf('key:' + e.key.toLowerCase());
+    });
+    window.addEventListener('blur', letGoOfAll);           // a key let go in another window
     box.addEventListener('change', e => {
       if (!e.target.classList.contains('name')) return;
       const layer = state.layers.find(l => l.id === +e.target.closest('.layer').dataset.id);

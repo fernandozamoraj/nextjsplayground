@@ -1,5 +1,14 @@
 # Changelog
 
+## DesktopBeats page 1.3.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.15.0: hold a key or pad for a long note, and drag the end
+  of a note's bar to stretch it.
+
+## DesktopBeats page 1.2.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.14.0: decluttered layout (☰ Menu, selection bar on demand,
+  instrument dropdowns, no help text on the page) and 30-second beats.
+- Page text says 30-second timeline and points to ☰ Menu → Tutorial.
+
 ## DesktopBeats page 1.1.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.13.0: a floating mini player (Play, Rec, Loop, clock)
   appears at the bottom when the app's top buttons scroll out of view.
