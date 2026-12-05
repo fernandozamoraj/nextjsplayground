@@ -19,6 +19,7 @@
     </div>
     <div class="tools">
       <label class="bpm" title="Tempo">BPM <input type="number" id="optBpm" min="40" max="240" value="120"></label>
+      <button id="btnTap" class="tap" title="Tap 4 or more times at the speed you like: the BPM follows your taps (K)">Tap</button>
       <button id="btnUndo" class="icon" title="Undo (⌘Z)">↶</button>
       <button id="btnRedo" class="icon" title="Redo (⇧⌘Z)">↷</button>
       <div class="menu-wrap">
@@ -39,6 +40,7 @@
             <h4>Edit</h4>
             <button id="btnPaste">Paste at the time bar <kbd>⌘V</kbd></button>
             <button id="btnSnap" title="Move the selected hits (or the whole armed layer) onto the snap grid">⊞ Snap to grid</button>
+            <button id="btnFit" title="Work out the tempo you played at and line your hits up with the grid (selected hits, or the armed layer)">🎯 Fit to the beat</button>
             <button id="btnFill" title="Copy the looped bars across the whole beat, on every layer">⟳ Fill the beat with the loop</button>
           </div>
           <div class="menu-sec">
@@ -72,6 +74,7 @@
     <button id="btnMute" title="Silence this stretch on its layers (hits stay, just don't play)">🔇 Mute</button>
     <button id="btnUnmute" title="Make this stretch play again">🔊 Unmute</button>
     <button id="btnSnapSel" title="Move these hits onto the snap grid">⊞ Snap</button>
+    <button id="btnFitSel" title="Line these hits up with the beat, from the tempo you played them at">🎯 Fit</button>
     <button id="btnLoopSel" title="Loop these bars (L)">⟳ Loop these bars</button>
     <button id="btnDeselect" class="icon" title="Clear the selection (Esc)">✕</button>
   </div>
@@ -244,6 +247,23 @@
       </section>
 
       <section class="step">
+        <h3><span class="n">🎯</span>Not a musician? Let the app keep time</h3>
+        <p>A loop only sounds seamless when what you play matches the beat's tempo (BPM). Two ways to get there:</p>
+        <ul>
+          <li><b>Tap tempo:</b> tap <b>Tap</b> (next to BPM) or the <kbd>K</kbd> key 4 or more times at the speed
+            that feels natural. The BPM follows your taps.</li>
+          <li><b>Fit to the beat:</b> just play. Set <b>Snap</b> to Off and the <b>Metronome</b> off, record a
+            pattern (2 or 4 bars is ideal), then choose <b>☰ Menu → 🎯 Fit to the beat</b> (or <b>🎯 Fit</b> in
+            the selection bar for selected hits). The app works out the tempo you played at, lines every hit
+            up with the grid from your first hit, and loops the bars you played.</li>
+        </ul>
+        <p class="tip">If the beat has nothing else in it yet, Fit sets the BPM to your tempo. If other layers are
+          already recorded, it keeps their BPM and fits your playing to it instead. <b>⌘Z</b> undoes it.</p>
+        <button class="show" data-show="#btnTap">Show me Tap</button>
+        <button class="show" data-show="#btnFit">Show me Fit</button>
+      </section>
+
+      <section class="step">
         <h3><span class="n">5</span>Save and export your beat</h3>
         <p>Both are in <b>☰ Menu</b>. <b>⬇ Download beat</b> (<b>⌘S</b>) saves a <code>beat-…json</code> file with everything:
           layers, hits, instruments, muted segments and BPM. <b>This is the file you reopen to keep working.</b></p>
@@ -282,7 +302,7 @@
           <li><kbd>Tab</kbd> / <kbd>1</kbd>–<kbd>6</kbd> melody instrument · <kbd>Shift</kbd>+<kbd>Tab</kbd> bass sound ·
             <kbd>,</kbd> <kbd>.</kbd> octave</li>
           <li><kbd>Enter</kbd> record · <kbd>Space</kbd> play · <kbd>Esc</kbd> stop · <kbd>Home</kbd> back to start ·
-            <kbd>L</kbd> loop the selection</li>
+            <kbd>L</kbd> loop the selection · <kbd>K</kbd> tap tempo</li>
           <li><kbd>⌘Z</kbd> undo · <kbd>⇧⌘Z</kbd> redo · <kbd>⌘X</kbd> <kbd>⌘C</kbd> <kbd>⌘V</kbd> cut, copy, paste ·
             <kbd>Delete</kbd> remove · <kbd>⌘S</kbd> download</li>
           <li>Hold a key or pad for a long note · drag the end of a note's bar to stretch it</li>

@@ -51,6 +51,8 @@ button.icon { padding: 6px 9px; }
 .tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .bpm { display: flex; align-items: center; gap: 6px; color: var(--dim); margin-right: 6px; }
 .bpm input { width: 56px; }
+.tools .tap { min-width: 58px; margin-right: 6px; }
+.tools .tap.tapped { background: var(--accent); color: #000; border-color: var(--accent); }
 .menu-wrap { position: relative; }
 #btnMenu.open { background: var(--accent); color: #000; border-color: var(--accent); }
 .menu {

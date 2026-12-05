@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.15.0';
+  const VERSION = '0.16.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -417,6 +417,125 @@
       state.nextBeat = Math.ceil(L.a / beat - 1e-6) * beat;
       if (state.mode === 'recording') state.passUndo = true;
     }
+  }
+
+  function setBpm(b) {
+    state.bpm = clamp(Math.round(b), 40, 240);
+    $('#optBpm').value = state.bpm;
+    if (state.mode !== 'stopped') seek(now());     // re-align the click to the new tempo
+    redrawAll();                                    // the beat grid (and loop, in bars) follows the tempo
+    save();
+  }
+
+  // ---------- tap tempo ----------
+  // Tap the button (or K) at the speed that feels right; from the second tap on, the BPM follows
+  // the middle gap between your last taps. A pause of 2 s starts a new count.
+  let taps = [];
+  function tapTempo() {
+    Sounds.init();
+    const t = performance.now() / 1000;
+    if (taps.length && t - taps[taps.length - 1] > 2) taps = [];
+    taps.push(t);
+    if (taps.length > 8) taps.shift();
+    if (state.mode === 'stopped') Sounds.click(Sounds.ctx.currentTime, taps.length === 1);
+    const btn = $('#btnTap');
+    btn.textContent = `Tap ${taps.length}`;
+    btn.classList.add('tapped');
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => btn.classList.remove('tapped'), 90);
+    clearTimeout(tapTempo._reset);
+    tapTempo._reset = setTimeout(() => { btn.textContent = 'Tap'; }, 2000);
+    if (taps.length < 2) return;
+    const gaps = taps.slice(1).map((x, i) => x - taps[i]).sort((a, b) => a - b);
+    setBpm(60 / gaps[Math.floor(gaps.length / 2)]);
+  }
+
+  // ---------- fit to the beat ----------
+  // Find the tempo some hits were played at: the grid they line up with best, judged at 16ths, 8ths
+  // and beats together (so loose playing still finds its beat), with a mild preference for tempos
+  // near 100. Returns { bpm, sub, phase, start, R }: grid step k is at phase + k·sub, and step
+  // `start` (the first hit) is taken as the downbeat.
+  function detectTempo(times) {
+    const coherence = period => {                          // 1 = every hit exactly on this grid
+      let c = 0, s = 0;
+      for (const t of times) { const a = (2 * Math.PI * t) / period; c += Math.cos(a); s += Math.sin(a); }
+      return { R: Math.hypot(c, s) / times.length, angle: Math.atan2(s, c) };
+    };
+    let best = null;
+    for (let bpm = 60; bpm <= 160; bpm += 0.25) {
+      const sub = 15 / bpm;
+      const r16 = coherence(sub), r8 = coherence(2 * sub).R, r4 = coherence(4 * sub).R;
+      const prior = Math.exp(-(Math.log2(bpm / 100) ** 2) / (2 * 0.6 ** 2));
+      const score = (r16.R ** 2 + 0.7 * r8 ** 2 + 0.5 * r4 ** 2) * (0.7 + 0.3 * prior);
+      if (!best || score > best.score) best = { bpm, sub, angle: r16.angle, score, R: r16.R };
+    }
+    const { sub } = best;
+    best.phase = (((best.angle / (2 * Math.PI)) * sub) % sub + sub) % sub;
+    best.start = Math.round((times[0] - best.phase) / sub);
+    return best;
+  }
+
+  // Fit the selected hits (or the armed layer) to the beat. If nothing else has been recorded, the
+  // beat takes the tempo you played at; otherwise what you played is fitted to the beat's tempo.
+  // Either way the hits land on the grid from the start of a bar, and the loop goes around them.
+  function fitToBeat() {
+    const targets = selection.size ? [...selection] : [...(armed()?.events || [])];
+    const times = [...new Set(targets.map(e => e.t))].sort((a, b) => a - b);
+    const onsets = [];
+    for (const t of times) if (!onsets.length || t - onsets[onsets.length - 1] > 0.03) onsets.push(t);
+    if (onsets.length < 4 || onsets[onsets.length - 1] - onsets[0] < 1) {
+      ask({
+        title: 'Play a bit more first',
+        message: 'Fit needs at least 4 hits over a second or more. Record a pattern (2 or 4 bars is ideal), then try again.',
+        cancel: null,
+      });
+      return;
+    }
+    const fit = detectTempo(onsets);
+    const tset = new Set(targets);
+    const others = state.layers.some(l => l.events.some(e => !tset.has(e)));
+    const played = Math.round(fit.bpm);
+    pushUndo();
+    if (!others) setBpm(fit.bpm);
+    const sub = beatLen() / 4, bar = barLen();
+    const downbeat = fit.phase + fit.start * fit.sub;       // when the first bar began, as played
+    const bar0 = clamp(Math.round(downbeat / bar), 0, maxBar() - 1);
+    const at = k => roundMs(bar0 * bar + (k - fit.start) * sub);
+    const ratio = sub / fit.sub;
+    let dropped = 0, lastK = fit.start;
+    for (const l of state.layers) {
+      const keep = [], seen = new Set();
+      for (const e of l.events) {
+        if (!tset.has(e)) { keep.push(e); continue; }
+        const k = Math.max(fit.start, Math.round((e.t - fit.phase) / fit.sub));
+        const t = at(k);
+        if (t >= DURATION || seen.has(`${e.s}@${t}`)) { dropped++; selection.delete(e); continue; }
+        seen.add(`${e.s}@${t}`);
+        lastK = Math.max(lastK, k);
+        e.t = t;
+        if (e.d != null) e.d = roundMs(clamp(e.d * ratio, MIN_LEN, DURATION - t));
+        keep.push(e);
+      }
+      l.events = keep;
+    }
+    // Loop the bars you played: 1, 2, 4, 8 or 16 of them.
+    let bars = Math.floor((lastK - fit.start) / 16) + 1;
+    bars = [1, 2, 4, 8, 16].find(n => n >= bars) || bars;
+    state.loop = { on: true, a: bar0, b: Math.min(bar0 + bars, maxBar()) };
+    loopEverSet = true;
+    afterEdit();
+    loopChanged();
+    reveal(bar0 * bar);
+    const loose = fit.R < 0.55 ? ' Your timing was loose, so a few hits may have landed on a neighbouring step.' : '';
+    ask({
+      title: 'Fitted to the beat',
+      message: (others
+        ? `You played at about ${played} BPM. Your hits are now lined up with this beat's ${state.bpm} BPM grid`
+        : `You played at about ${played} BPM, so the beat is now ${state.bpm} BPM. Your hits are lined up with its grid`) +
+        `, starting at bar ${bar0 + 1}, and the loop is on over ${state.loop.b - state.loop.a} bar${state.loop.b - state.loop.a === 1 ? '' : 's'}.` +
+        (dropped ? ` ${dropped} doubled hit${dropped === 1 ? ' was' : 's were'} merged.` : '') + loose + ' ⌘Z undoes it.',
+      cancel: null,
+    });
   }
 
   // ---------- loop ----------
@@ -1509,6 +1628,7 @@
       : n === 1 ? selectionSummary() : n ? hits : '';
     $('#selbar').classList.toggle('show', !!(n || range));
     $('#btnSnapSel').disabled = !n;
+    $('#btnFitSel').disabled = n < 4;
     $('#btnLoopSel').disabled = !n && !range;
     markSelectedPads();
     $('#btnMute').disabled = $('#btnUnmute').disabled = !n && !range;
@@ -1729,6 +1849,7 @@
     if (key === '-' || key === '_') return zoomBy(2);
     if (key === '0') return zoomAll();
     if (key === 'l') return toggleLoop();
+    if (key === 'k') { if (!e.repeat) tapTempo(); return; }
     if (key === 'tab') { e.preventDefault(); return cycleInst(e.shiftKey ? 'bass' : 'melody', 1); }
     if (/^[1-9]$/.test(key) && +key <= Sounds.MELODY_INSTRUMENTS.length) return setInst('melody', +key - 1);
     if (key === ',' || key === '<') return shiftOctave(-1);
@@ -1762,7 +1883,7 @@
       btnSnap: snapSel, btnExport: exportWav, btnNew: newBeat, btnTutorial: () => toggleTutorial(),
       btnLoop: toggleLoop, btnFill: fillFromLoop, btnZoomIn: () => zoomBy(0.5), btnZoomOut: () => zoomBy(2), btnZoomAll: zoomAll,
       btnMute: () => muteSection(true), btnUnmute: () => muteSection(false),
-      btnSnapSel: snapSel, btnLoopSel: toggleLoop, btnDeselect: clearSelection, btnMenu: () => toggleMenu(),
+      btnSnapSel: snapSel, btnLoopSel: toggleLoop, btnTap: tapTempo, btnFit: fitToBeat, btnFitSel: fitToBeat, btnDeselect: clearSelection, btnMenu: () => toggleMenu(),
     };
     $('#tutClose').onclick = () => toggleTutorial(false);
     $('#tutorial').addEventListener('click', e => {
@@ -1828,13 +1949,7 @@
     bpm.value = state.bpm;
     // Blur so Space goes back to play/stop instead of toggling the checkbox again.
     metro.onchange = () => { state.metronome = metro.checked; metro.blur(); save(); };
-    bpm.onchange = () => {
-      state.bpm = Math.min(240, Math.max(40, +bpm.value || 120));
-      bpm.value = state.bpm;
-      if (state.mode !== 'stopped') seek(now());   // re-align the click to the new tempo
-      redrawAll();                                  // the beat grid (and loop, in bars) follows the tempo
-      save();
-    };
+    bpm.onchange = () => setBpm(+bpm.value || 120);
 
     const snapSelEl = $('#optSnap'), countIn = $('#optCountIn');
     snapSelEl.value = state.snap;
@@ -1866,6 +1981,7 @@
 
   init();
   window.DesktopBeats = {
+    fitToBeat, detectTempo, tapTempo, setBpm,
     state, hit, start, stop, seek, VERSION, duplicateLayer, snapSel, exportWav, muteSection, undo, redo, paste, downloadBeat, uploadBeat, parseBeat, loadStarter,
     view, setView, zoomBy, zoomAll, toggleLoop, fillFromLoop, loopRange, now,
     get selection() { return selection; },

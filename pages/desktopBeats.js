@@ -13,6 +13,7 @@ const KEYS = [
   ['Melody', 'Q W E R T Y U I', 'piano, synth lead, accordion, organ, pluck, strings (Tab or 1–6); hold for long notes'],
   ['Record / play', 'Enter / Space', 'Esc stops, Home goes back to the start'],
   ['Loop', 'L', 'select some bars first; recording adds a layer each pass'],
+  ['Tap tempo', 'K', 'tap at your speed to set the BPM; ☰ Menu → Fit lines up what you played'],
   ['Zoom', '⌘ + scroll, = and −', 'or pinch on a phone'],
 ];
 

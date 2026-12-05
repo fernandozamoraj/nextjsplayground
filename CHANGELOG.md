@@ -1,5 +1,9 @@
 # Changelog
 
+## DesktopBeats page 1.4.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.16.0: Tap tempo (button or K) and 🎯 Fit to the beat, which
+  works out the tempo you played at and lines your hits up for a seamless loop.
+
 ## DesktopBeats page 1.3.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.15.0: hold a key or pad for a long note, and drag the end
   of a note's bar to stretch it.
