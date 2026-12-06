@@ -1,5 +1,9 @@
 # Changelog
 
+## DesktopBeats page 1.5.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.18.0: new 20-second "Itis Boombap" starter beat
+  (early-80s drum-machine style, with a piano riff) that loads already looping.
+
 ## DesktopBeats page 1.4.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.16.0: Tap tempo (button or K) and 🎯 Fit to the beat, which
   works out the tempo you played at and lines your hits up for a seamless loop.

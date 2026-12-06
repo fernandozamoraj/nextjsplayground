@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.16.0';
+  const VERSION = '0.18.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -1761,7 +1761,13 @@
     const style = Starters.STYLES[key];
     const beat = Starters.make(key, DURATION);
     replaceBeat(beat, `A ${style.label} starter beat`, 'Replace').then(done => {
-      if (!done || !beat.inst) return;
+      if (!done) return;
+      if (style.bars) {                                    // a short sample: loop it, seamlessly
+        state.loop = { on: true, a: 0, b: style.bars };
+        loopEverSet = true;
+        loopChanged();
+      }
+      if (!beat.inst) return;
       // Put the matching instruments on the keys so you can play along (accordion for norteño).
       const m = Sounds.MELODY_INSTRUMENTS.findIndex(i => i.id === beat.inst.melody);
       const b = Sounds.BASS_INSTRUMENTS.findIndex(i => i.id === beat.inst.bass);

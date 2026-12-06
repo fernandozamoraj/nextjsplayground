@@ -43,7 +43,68 @@ const Starters = (() => {
       bpm: 116,
       build: norteno,
     },
+    itis: {
+      label: 'Itis Boombap · 98 BPM · 20 s',
+      bpm: 98,
+      bars: 8,                                     // a short sample: 8 bars ≈ 20 seconds
+      build: itis,
+    },
   };
+
+  // ---- Itis Boombap: an original beat in the early-80s drum-machine style ----
+  // Hard and straight (no swing): kick, snare and handclap together on 2 and 4, 8th-note hats,
+  // short synth-chord stabs, a synth bass that locks to the kick and a piano riff on top, then a tom
+  // fill into the loop.
+  // Chords are ladder notes (0 = C4 … 7 = C5): Cm for four bars, then Fm, Fm, Gm, Gm.
+  const ITIS = {
+    chords: [[0, 2, 4], [0, 2, 4], [0, 2, 4], [0, 2, 4], [3, 5, 7], [3, 5, 7], [4, 6, 8], [4, 6, 8]],
+    roots: [0, 0, 0, 0, 3, 3, 4, 4],                                      // bass key degrees: C C C C F F G G
+    kicks: [[0, 6, 8], [0, 3, 8, 10]],                                    // 2-bar kick cycle
+    stabs: [[6, 10], [2, 6, 14]],                                         // chord stabs on the off-beats
+    // Piano melody: [16th step, ladder note, seconds held] per bar. A call-and-answer riff on the
+    // chord tones (C E♭ G B♭ over Cm, F A♭ C over Fm, G B♭ D over Gm), short notes with a few held ones.
+    piano: [
+      [[0, 4, 0.3], [3, 6, 0.15], [6, 7, 0.3], [10, 6, 0.15], [12, 4, 0.45]],            // Cm: G B♭ C B♭ G
+      [[0, 9, 0.6], [6, 8, 0.15], [8, 7, 0.3], [12, 6, 0.45]],                           //     E♭ D C B♭
+      [[0, 4, 0.3], [3, 6, 0.15], [6, 7, 0.3], [10, 9, 0.15], [12, 7, 0.45]],            //     G B♭ C E♭ C
+      [[0, 4, 0.75], [8, 2, 0.3], [12, 3, 0.3], [14, 4, 0.15]],                          //     G … E♭ F G
+      [[0, 7, 0.3], [3, 5, 0.15], [6, 7, 0.3], [10, 9, 0.15], [12, 7, 0.45]],            // Fm: C A♭ C E♭ C
+      [[0, 10, 0.6], [6, 9, 0.15], [8, 7, 0.3], [12, 5, 0.45]],                          //     F E♭ C A♭
+      [[0, 8, 0.3], [3, 6, 0.15], [6, 8, 0.3], [10, 10, 0.15], [12, 8, 0.45]],           // Gm: D B♭ D F D
+      [[0, 4, 0.6], [6, 6, 0.15], [8, 8, 0.3], [12, 6, 0.3], [14, 8, 0.15]],             //     G B♭ D B♭ D
+    ],
+  };
+
+  function itis(bars, add) {
+    const drums = [], bass = [], stabs = [], piano = [];
+    // add() drops notes past the end; these give the ones it kept a length.
+    const withLen = (list, b, st, id, d) => {
+      const n = list.length;
+      add(list, b, st, id);
+      if (list.length > n) list[n].d = d;
+    };
+    for (let b = 0; b < bars; b++) {
+      const i = b % ITIS.chords.length, last = i === ITIS.chords.length - 1;
+      const kicks = ITIS.kicks[b % 2];
+      for (const st of last ? [0, 8] : kicks) add(drums, b, st, 'kick');
+      for (const st of [4, 12]) { add(drums, b, st, 'snare'); add(drums, b, st, 'clap'); }
+      for (const st of last ? [0, 2, 4, 6, 8] : [0, 2, 4, 6, 8, 10, 12, 14]) add(drums, b, st, 'hat');
+      if (b % 2 === 1 && !last) add(drums, b, 14, 'ohat');
+      if (last) for (const st of [10, 11, 13, 14, 15]) add(drums, b, st, 'tom');      // fill into the loop
+      for (const st of last ? [0, 8] : kicks) withLen(bass, b, st, `sbass${ITIS.roots[i]}`, 0.22);
+      for (const st of ITIS.stabs[b % 2]) for (const n of ITIS.chords[i]) withLen(stabs, b, st, ladder('lead', n), 0.12);
+      for (const [st, n, d] of ITIS.piano[i]) withLen(piano, b, st, ladder('piano', n), d);
+    }
+    return {
+      inst: { melody: 'piano', bass: 'sbass' },
+      layers: [
+        { name: 'Drums', events: drums },
+        { name: 'Synth Bass', events: bass },
+        { name: 'Stabs', events: stabs },
+        { name: 'Piano', events: piano },
+      ],
+    };
+  }
 
   // ---- Norteño (80s conjunto style): an original polka "oom-pah" in E♭ major ----
   // E♭ major uses the same notes as C minor, so it fits the keys. Notes here are steps on the scale
@@ -100,6 +161,7 @@ const Starters = (() => {
   // Build { bpm, layers: [{ name, events }], inst? } filling `duration` seconds.
   function make(key, duration) {
     const p = STYLES[key];
+    if (p.bars) duration = Math.min(duration, p.bars * (60 / p.bpm) * 4);   // a short sample
     if (p.build) {
       const bar = 60 / p.bpm * 4, step = bar / 16;
       const add = (list, b, st, s) => {
