@@ -313,14 +313,21 @@ const Sounds = (() => {
         for (const c of [-7, 7]) osc('sawtooth', f, c, t, end).connect(lp);
       },
       // Accordion: three slightly detuned reeds (the "musette" shimmer) plus a gentle bellows tremolo.
+      // Accordion: free reeds, not a synth. Each reed is a narrow pulse (nasal, rich in harmonics),
+      // two middle reeds tuned a few cents apart give the "wet" musette shimmer of a norteño button
+      // accordion, a quieter reed an octave down adds body, and a resonance near 1.4 kHz the honk.
       accordion(t, s, out, len) {
         const f = hz(s.midi);
-        const { g, end } = adsr(t, 0.15, 0.04, 0.1, 0.85, len ?? HOLD.accordion, 0.12);
-        const hp = filter('highpass', 250), lp = filter('lowpass', 3200);
-        const trem = ac.createGain(); trem.gain.value = 0.85;
-        lfo(5, 0.15, t, end).connect(trem.gain);
-        hp.connect(lp).connect(trem).connect(g).connect(out);
-        for (const c of [-11, 0, 11]) osc('sawtooth', f, c, t, end).connect(hp);
+        const { g, end } = adsr(t, 0.17, 0.03, 0.12, 0.85, len ?? HOLD.accordion, 0.08);
+        const hp = filter('highpass', 140), lp = filter('lowpass', 4800, 0.5);
+        const honk = filter('peaking', 1400, 1.1); honk.gain.value = 5;
+        hp.connect(honk).connect(lp).connect(g).connect(out);
+        for (const [mult, cents, lvl] of [[1, 0, 1], [1, 14, 0.7], [0.5, 0, 0.4]]) {
+          const o = osc('sine', f * mult, cents, t, end);
+          o.setPeriodicWave(reedWave());
+          const a = ac.createGain(); a.gain.value = lvl;
+          o.connect(a).connect(hp);
+        }
       },
       // Organ: stacked sine "drawbars" with a little vibrato, like a rotating speaker.
       organ(t, s, out, len) {
@@ -414,6 +421,16 @@ const Sounds = (() => {
       }
       p.exponentialRampToValueAtTime(0.0001, t + len + r);
       return { g, end: t + len + r };
+    }
+
+    // Free-reed waveform (made once): a narrow pulse, the buzz of a reed opening and closing.
+    let reed = null;
+    function reedWave() {
+      if (reed) return reed;
+      const n = 48, re = new Float32Array(n), im = new Float32Array(n), duty = 0.16;
+      for (let k = 1; k < n; k++) im[k] = Math.sin(Math.PI * k * duty) / k * Math.exp(-k / 30);
+      reed = ac.createPeriodicWave(re, im);
+      return reed;
     }
 
     // An oscillator that starts at t and stops at end; `cents` detunes it.

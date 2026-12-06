@@ -1,5 +1,12 @@
 # Changelog
 
+## DesktopBeats page 1.10.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.23.0: a new accordion sound (reeds instead of a synth pad).
+
+## DesktopBeats page 1.9.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.22.0: a new Ramonayba starter beat, an old-school norteño
+  ranchera waltz.
+
 ## DesktopBeats page 1.8.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.21.0: a volume slider on every layer.
 

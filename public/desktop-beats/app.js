@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.21.0';
+  const VERSION = '0.23.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -88,7 +88,7 @@
     state.layers = beat.layers.map(l => ({ id: nextId++, name: l.name, on: true, vol: 1, events: l.events, mutes: [] }));
     state.armedId = state.layers[0].id;
     state.bpm = beat.bpm;
-    if (style.bars) state.loop = { on: true, a: 0, b: style.bars };
+    if (style.bars) state.loop = { on: true, a: 0, b: Starters.loopBars(key) };
     const m = Sounds.MELODY_INSTRUMENTS.findIndex(i => i.id === beat.inst?.melody);
     const b = Sounds.BASS_INSTRUMENTS.findIndex(i => i.id === beat.inst?.bass);
     if (m >= 0) state.melodyInst = m;
@@ -1860,7 +1860,7 @@
     replaceBeat(beat, `A ${style.label} starter beat`, 'Replace').then(done => {
       if (!done) return;
       if (style.bars) {                                    // a short sample: loop it, seamlessly
-        state.loop = { on: true, a: 0, b: style.bars };
+        state.loop = { on: true, a: 0, b: Starters.loopBars(key) };
         loopEverSet = true;
         loopChanged();
       }

@@ -1,5 +1,6 @@
 // DesktopBeats: starter beats. Classic hip-hop patterns (genre staples, not copies of any song),
-// written as 16-step bars and repeated across the beat (plus an 80s-style norteño polka). Steps can be fractional (trap hat rolls).
+// written as 16-step bars and repeated across the beat (plus an 80s-style norteño polka and a
+// norteño ranchera waltz in 3/4, whose bars are 12 steps). Steps can be fractional (trap hat rolls).
 // Bass/piano numbers are scale degrees on the keys: 0=C 1=D 2=E♭ 3=F 4=G 5=A♭ 6=B♭ (7=C5 on piano).
 'use strict';
 
@@ -48,6 +49,13 @@ const Starters = (() => {
       bpm: 98,
       bars: 8,                                     // a short sample: 8 bars ≈ 20 seconds
       build: itis,
+    },
+    ramonayba: {
+      label: 'Ramonayba · ranchera vals · 150 BPM · 19 s',
+      bpm: 150,
+      beats: 3,                                    // 3/4 waltz time: a bar is 3 beats (12 steps)
+      bars: 16,                                    // 16 waltz bars = 12 of the app's 4-beat bars ≈ 19 s
+      build: ramonayba,
     },
   };
 
@@ -158,12 +166,77 @@ const Starters = (() => {
     };
   }
 
+  // ---- Ramonayba: an original old-school norteño ranchera in 3/4 (vals), E♭ major ----
+  // The oom-pa-pa of the conjunto waltz: bass on beat 1 (root, then fifth the next bar), bajo sexto
+  // strums and a light snare on beats 2 and 3, and a two-row accordion singing long held notes in
+  // thirds, with quick runs (adornos) to connect the phrases. Steps 0–11 per bar (beats at 0, 4, 8);
+  // notes are [step, ladder note, seconds held] with the same ladder as the polka above.
+  const RAMON = {
+    chords: ['Eb', 'Eb', 'Eb', 'Bb', 'Bb', 'Bb', 'Bb', 'Eb', 'Eb', 'Eb', 'Ab', 'Ab', 'Eb', 'Bb', 'Eb', 'Eb'],
+    accordion: [
+      [[0, 11, 0.8], [8, 9, 0.2], [10, 11, 0.2]],                         // Eb: G … E♭ G
+      [[0, 13, 0.8], [8, 12, 0.2], [10, 11, 0.2]],                        //     B♭ … A♭ G
+      [[0, 11, 0.4], [4, 10, 0.4], [8, 9, 0.4]],                          //     G F E♭
+      [[0, 10, 1.1]],                                                     // Bb: F (held)
+      [[0, 10, 0.8], [8, 8, 0.2], [10, 10, 0.2]],                         //     F … D F
+      [[0, 12, 0.8], [8, 11, 0.2], [10, 10, 0.2]],                        //     A♭ … G F
+      [[0, 10, 0.4], [4, 12, 0.4], [8, 10, 0.4]],                         //     F A♭ F
+      [[0, 9, 0.75], [6, 8, 0.1], [7, 9, 0.1], [8, 10, 0.1], [9, 11, 0.1], [10, 12, 0.1], [11, 13, 0.1]], // Eb: E♭, run up
+      [[0, 13, 0.8], [8, 11, 0.2], [10, 13, 0.2]],                        //     B♭ … G B♭
+      [[0, 13, 0.4], [4, 12, 0.2], [6, 11, 0.2], [8, 12, 0.4]],           //     B♭ A♭ G A♭
+      [[0, 12, 0.8], [8, 11, 0.2], [10, 12, 0.2]],                        // Ab: A♭ … G A♭
+      [[0, 9, 0.4], [4, 7, 0.4], [8, 9, 0.4]],                            //     E♭ C E♭
+      [[0, 11, 0.8], [8, 9, 0.2], [10, 11, 0.2]],                         // Eb: G … E♭ G
+      [[0, 10, 0.4], [4, 8, 0.4], [8, 10, 0.2], [10, 12, 0.2]],           // Bb: F D F A♭
+      [[0, 9, 1.1]],                                                      // Eb: E♭ (held)
+      [[4, 4, 0.1], [5, 6, 0.1], [6, 7, 0.1], [7, 8, 0.1], [8, 9, 0.1], [9, 8, 0.1], [10, 9, 0.1], [11, 10, 0.1]], // run back to the top
+    ],
+  };
+
+  function ramonayba(bars, add) {
+    const drums = [], bass = [], sexto = [], accordion = [];
+    const withLen = (list, b, st, id, dur) => {
+      const n = list.length;
+      add(list, b, st, id);
+      if (list.length > n) list[n].d = dur;
+    };
+    for (let b = 0; b < bars; b++) {
+      const i = b % RAMON.chords.length, ch = RAMON.chords[i], last = i === RAMON.chords.length - 1;
+      add(drums, b, 0, 'kick');                                          // oom
+      for (const st of last ? [4, 6, 8, 9, 10, 11] : [4, 8]) add(drums, b, st, 'snare');   // pa pa (a roll into the loop)
+      if (!last) for (const st of [4, 8]) add(drums, b, st, 'hat');
+      const [root, fifth] = NORTENO.bass[ch];
+      withLen(bass, b, 0, `pbass${b % 2 ? fifth : root}`, 0.35);
+      for (const st of [4, 8]) for (const n of NORTENO.strum[ch]) withLen(sexto, b, st, ladder('pluck', n), 0.15);
+      for (const [st, n, dur] of RAMON.accordion[i]) {
+        withLen(accordion, b, st, ladder('accordion', n), dur);
+        withLen(accordion, b, st, ladder('accordion', n - 2), dur);       // harmony a third below
+      }
+    }
+    return {
+      inst: { melody: 'accordion', bass: 'pbass' },
+      layers: [
+        { name: 'Drums', events: drums },
+        { name: 'Bass', events: bass },
+        { name: 'Bajo sexto', events: sexto },
+        { name: 'Accordion', events: accordion },
+      ],
+    };
+  }
+
+  // How many of the app's 4-beat bars a short starter fills (its loop length).
+  const loopBars = key => {
+    const p = STYLES[key];
+    return p.bars ? p.bars * (p.beats || 4) / 4 : 0;
+  };
+
   // Build { bpm, layers: [{ name, events }], inst? } filling `duration` seconds.
   function make(key, duration) {
     const p = STYLES[key];
-    if (p.bars) duration = Math.min(duration, p.bars * (60 / p.bpm) * 4);   // a short sample
+    const beats = p.beats || 4;                                            // beats per bar (3 for a waltz)
+    if (p.bars) duration = Math.min(duration, p.bars * (60 / p.bpm) * beats);   // a short sample
     if (p.build) {
-      const bar = 60 / p.bpm * 4, step = bar / 16;
+      const bar = 60 / p.bpm * beats, step = bar / (beats * 4);
       const add = (list, b, st, s) => {
         const t = b * bar + st * step;
         if (t < duration) list.push({ t: Math.round(t * 1000) / 1000, s });
@@ -204,5 +277,5 @@ const Starters = (() => {
     };
   }
 
-  return { STYLES, make };
+  return { STYLES, make, loopBars };
 })();
