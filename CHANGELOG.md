@@ -1,5 +1,9 @@
 # Changelog
 
+## DesktopBeats page 1.6.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.19.0: first-time visitors get the Itis Boombap beat already
+  loaded and looping, so they can press Play straight away.
+
 ## DesktopBeats page 1.5.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.18.0: new 20-second "Itis Boombap" starter beat
   (early-80s drum-machine style, with a piano riff) that loads already looping.

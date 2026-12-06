@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.18.0';
+  const VERSION = '0.19.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -73,8 +73,26 @@
         }
       }
     } catch (e) { /* ignore a broken save */ }
+    if (!state.layers.length) startWith(FIRST_BEAT);         // nothing saved yet: start with a beat to play with
     if (!state.layers.length) addLayer('Drums');
     if (!armed()) state.armedId = state.layers[0].id;
+  }
+
+  // First visit: put a starter beat on the timeline (no undo step, no dialog), looping if it is a
+  // short sample, with its instruments on the pads. Your own beat is saved after your first change.
+  const FIRST_BEAT = 'itis';
+  function startWith(key) {
+    const style = Starters.STYLES[key];
+    if (!style) return;
+    const beat = Starters.make(key, DURATION);
+    state.layers = beat.layers.map(l => ({ id: nextId++, name: l.name, on: true, events: l.events, mutes: [] }));
+    state.armedId = state.layers[0].id;
+    state.bpm = beat.bpm;
+    if (style.bars) state.loop = { on: true, a: 0, b: style.bars };
+    const m = Sounds.MELODY_INSTRUMENTS.findIndex(i => i.id === beat.inst?.melody);
+    const b = Sounds.BASS_INSTRUMENTS.findIndex(i => i.id === beat.inst?.bass);
+    if (m >= 0) state.melodyInst = m;
+    if (b >= 0) state.bassInst = b;
   }
 
   // ---------- custom dialog ----------
@@ -1903,6 +1921,7 @@
     if (!seen) toggleTutorial(true);                       // first visit: open the tutorial once
     const styleSel = $('#starterStyle');
     for (const [key, s] of Object.entries(Starters.STYLES)) styleSel.add(new Option(s.label, key));
+    styleSel.value = FIRST_BEAT;
     styleSel.onchange = () => styleSel.blur();              // keep the keyboard for playing
     for (const [id, fn] of Object.entries(editButtons)) {
       $('#' + id).onclick = e => {
