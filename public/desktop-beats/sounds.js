@@ -86,6 +86,16 @@ const Sounds = (() => {
   const noteLen = ev => (canHold(ev.s) ? ev.d ?? HOLD[byId[ev.s].type] : 0);
   const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
 
+  // The same note on another instrument of its group (bass → bass, melody → melody). Drums, and
+  // instruments of the other group, leave the id as it is.
+  function swapInstrument(id, instId) {
+    const s = byId[id];
+    if (!s || s.group === 'Drums') return id;
+    const inst = (s.group === 'Bass' ? BASS_INSTRUMENTS : MELODY_INSTRUMENTS).find(i => i.id === instId);
+    const to = inst && inst.id + id.slice(s.inst.length);    // keep the note: "3" or "3o1"
+    return to && byId[to] ? to : id;
+  }
+
   // Which sound a keyboard key plays with the current instruments and octave (null if not a sound key).
   function soundForKey(key, sel) {
     let i = DRUM_KEYS.indexOf(key);
@@ -536,7 +546,7 @@ const Sounds = (() => {
 
   return {
     SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, BASS_KEYS, MELODY_KEYS, OCTAVES,
-    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, click, renderWav, renderBuffer, canHold, noteLen,
+    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, click, renderWav, renderBuffer, canHold, noteLen, swapInstrument,
     get ctx() { return ctx; },
   };
 })();

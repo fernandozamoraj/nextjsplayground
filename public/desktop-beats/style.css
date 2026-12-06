@@ -96,6 +96,12 @@ button.icon { padding: 6px 9px; }
 }
 .pop-title { font-size: 12px; color: var(--dim); padding: 2px 8px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .pop-menu .danger { color: var(--rec); }
+.pop-inst { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.pop-inst label { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 8px; color: var(--dim); }
+.pop-inst label[hidden], .pop-note[hidden] { display: none; }
+.pop-inst select { min-width: 112px; }
+.pop-note { font-size: 12px; color: var(--dim); padding: 2px 8px; }
+#selInst { padding: 3px 6px; }
 body[data-drag=move], body[data-drag=move] * { cursor: grabbing !important; }
 body[data-drag=copy], body[data-drag=copy] * { cursor: copy !important; }
 

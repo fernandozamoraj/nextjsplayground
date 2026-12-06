@@ -76,6 +76,7 @@
     <button id="btnSnapSel" title="Move these hits onto the snap grid">⊞ Snap</button>
     <button id="btnFitSel" title="Line these hits up with the beat, from the tempo you played them at">🎯 Fit</button>
     <button id="btnLoopSel" title="Loop these bars (L)">⟳ Loop these bars</button>
+    <select id="selInst" title="Play the selected notes on another instrument"></select>
     <button id="btnDeselect" class="icon" title="Clear the selection (Esc)">✕</button>
   </div>
 
@@ -103,6 +104,11 @@
   <!-- Per-layer menu (the ⋯ button on a layer): one shared popup, placed next to the button. -->
   <div class="pop-menu" id="layerMenu" hidden>
     <div class="pop-title" id="layerMenuTitle"></div>
+    <div class="pop-inst" id="layerInst">
+      <label data-group="Melody">Melody <select data-group="Melody" title="Play this layer's melody notes on another instrument"></select></label>
+      <label data-group="Bass">Bass <select data-group="Bass" title="Play this layer's bass notes on another bass sound"></select></label>
+      <div class="pop-note" id="layerInstNone">Drums only: no melody or bass notes to change.</div>
+    </div>
     <button data-layer-act="clear">Clear hits</button>
     <button data-layer-act="dup">⧉ Duplicate</button>
     <button data-layer-act="del" class="danger">✕ Delete layer</button>
@@ -190,7 +196,9 @@
           the <b>end of its bar</b> left or right (it snaps to the grid; hold <kbd>⌘</kbd> for free). With
           several notes selected, they all stretch together.</p>
         <p class="tip">Each note keeps the instrument it was played with, so switching instruments later
-          doesn't change what you already recorded.</p>
+          doesn't change what you already recorded. To change it afterwards, open the layer's <b>⋯</b> menu
+          and pick another <b>Melody</b> or <b>Bass</b> sound: every note stays, just on the new instrument.
+          With notes selected, the <b>🎹 Instrument…</b> dropdown in the selection bar changes only those.</p>
         <button class="show" data-show="#pads [data-inst=melody]">Show me</button>
 
         <div class="sub">
@@ -232,6 +240,8 @@
           <p>Click a layer's <b>⋯</b> button and choose <b>⧉ Duplicate</b>. A copy, with all its hits and muted segments, appears right below
             it and is armed. Use it to try a variation without risking the original: mute the original,
             then edit or record over the copy.</p>
+          <p class="tip">Try it with a different sound: duplicate, then pick another instrument in the copy's
+            <b>⋯</b> menu and switch between the two with ON/OFF.</p>
           <button class="show" data-show=".layer.armed .more">Show me</button>
         </div>
       </section>

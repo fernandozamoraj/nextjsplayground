@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.19.0';
+  const VERSION = '0.20.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -242,11 +242,53 @@
     menuLayer = layer;
     $('#layerMenuTitle').textContent = `${layer.name} · ${hitsText(layer)}`;
     m.querySelector('[data-layer-act=clear]').disabled = !layer.events.length;
+    refreshLayerInst(layer);
     m.hidden = false;
     const r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = `${Math.min(r.left, innerWidth - w - 8)}px`;
     m.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
   }
+  // ---------- changing the instrument of notes already recorded ----------
+  const INST_LISTS = { Melody: () => Sounds.MELODY_INSTRUMENTS, Bass: () => Sounds.BASS_INSTRUMENTS };
+  // Instrument ids used by these notes, per group.
+  function instrumentsOf(events) {
+    const used = { Melody: new Set(), Bass: new Set() };
+    for (const ev of events) {
+      const s = Sounds.byId[ev.s];
+      if (used[s.group]) used[s.group].add(s.inst);
+    }
+    return used;
+  }
+  // Fill a dropdown with a group's instruments; the current one is selected ("Mixed" if several).
+  function fillInstSelect(sel, group, used) {
+    const list = INST_LISTS[group]();
+    const cur = used.size === 1 ? [...used][0] : '';
+    sel.innerHTML = (cur ? '' : '<option value="" disabled>Mixed</option>') +
+      list.map(i => `<option value="${i.id}">${i.name}</option>`).join('');
+    sel.value = cur;
+  }
+  function refreshLayerInst(layer) {
+    const used = instrumentsOf(layer.events);
+    for (const group of ['Melody', 'Bass']) {
+      $(`#layerInst label[data-group=${group}]`).hidden = !used[group].size;
+      fillInstSelect($(`#layerInst select[data-group=${group}]`), group, used[group]);
+    }
+    $('#layerInstNone').hidden = !!(used.Melody.size || used.Bass.size);
+  }
+  // Play these notes' melody or bass notes on another instrument: same notes, timing and lengths.
+  function changeInstrument(events, group, instId) {
+    const hits = events.filter(ev => Sounds.byId[ev.s].group === group && Sounds.byId[ev.s].inst !== instId);
+    if (!hits.length) return;
+    pushUndo();
+    for (const ev of hits) ev.s = Sounds.swapInstrument(ev.s, instId);
+    afterEdit();
+    allDirty();
+    if (state.mode === 'stopped') {                         // hear the new sound right away
+      Sounds.init();
+      Sounds.play(hits[0].s, undefined, Math.min(Sounds.noteLen(hits[0]), 1));
+    }
+  }
+
   function closeLayerMenu() {
     $('#layerMenu').hidden = true;
     menuLayer = null;
@@ -1638,6 +1680,20 @@
     return `${hits.length} hits: ${shown}`;
   }
 
+  function refreshSelInst() {
+    const sel = $('#selInst'), used = instrumentsOf([...selection]);
+    let html = '<option value="">🎹 Instrument…</option>';
+    for (const group of ['Melody', 'Bass']) {
+      if (!used[group].size) continue;
+      html += `<optgroup label="${group}">` +
+        INST_LISTS[group]().map(i => `<option value="${group}:${i.id}">${i.name}${used[group].size === 1 && used[group].has(i.id) ? ' ✓' : ''}</option>`).join('') +
+        '</optgroup>';
+    }
+    sel.innerHTML = html;
+    sel.value = '';
+    sel.disabled = !used.Melody.size && !used.Bass.size;
+  }
+
   function updateEditBar() {
     const n = selection.size;
     const hits = `${n} hit${n === 1 ? '' : 's'}`;
@@ -1646,6 +1702,7 @@
       : n === 1 ? selectionSummary() : n ? hits : '';
     $('#selbar').classList.toggle('show', !!(n || range));
     $('#btnSnapSel').disabled = !n;
+    refreshSelInst();
     $('#btnFitSel').disabled = n < 4;
     $('#btnLoopSel').disabled = !n && !range;
     markSelectedPads();
@@ -1930,6 +1987,19 @@
         fn();
       };
     }
+    $('#layerInst').addEventListener('change', e => {
+      const sel = e.target.closest('select[data-group]');
+      if (!sel || !menuLayer || !sel.value) return;
+      changeInstrument(menuLayer.events, sel.dataset.group, sel.value);
+      refreshLayerInst(menuLayer);
+      sel.blur();                                          // keep the keyboard for playing
+    });
+    $('#selInst').addEventListener('change', e => {
+      const [group, instId] = e.target.value.split(':');
+      e.target.blur();
+      if (instId) changeInstrument([...selection], group, instId);
+      updateEditBar();
+    });
     $('#layerMenu').addEventListener('click', e => {
       const b = e.target.closest('button[data-layer-act]');
       if (!b || !menuLayer) return;
