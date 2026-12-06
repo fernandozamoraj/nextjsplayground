@@ -1,5 +1,8 @@
 # Changelog
 
+## DesktopBeats page 1.11.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.24.0: Ramonayba gets a full accordion melody that leads the mix.
+
 ## DesktopBeats page 1.10.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.23.0: a new accordion sound (reeds instead of a synth pad).
 

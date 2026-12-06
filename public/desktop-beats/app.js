@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.23.0';
+  const VERSION = '0.24.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -85,7 +85,7 @@
     const style = Starters.STYLES[key];
     if (!style) return;
     const beat = Starters.make(key, DURATION);
-    state.layers = beat.layers.map(l => ({ id: nextId++, name: l.name, on: true, vol: 1, events: l.events, mutes: [] }));
+    state.layers = beat.layers.map(l => ({ id: nextId++, name: l.name, on: true, vol: l.vol ?? 1, events: l.events, mutes: [] }));
     state.armedId = state.layers[0].id;
     state.bpm = beat.bpm;
     if (style.bars) state.loop = { on: true, a: 0, b: Starters.loopBars(key) };

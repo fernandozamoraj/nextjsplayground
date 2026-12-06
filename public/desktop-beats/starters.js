@@ -173,23 +173,25 @@ const Starters = (() => {
   // notes are [step, ladder note, seconds held] with the same ladder as the polka above.
   const RAMON = {
     chords: ['Eb', 'Eb', 'Eb', 'Bb', 'Bb', 'Bb', 'Bb', 'Eb', 'Eb', 'Eb', 'Ab', 'Ab', 'Eb', 'Bb', 'Eb', 'Eb'],
+    // A singing line that moves on every beat: arpeggios and turns around the chord tones, eighth-note
+    // pickups, a held note at the end of each phrase, and runs that carry one phrase into the next.
     accordion: [
-      [[0, 11, 0.8], [8, 9, 0.2], [10, 11, 0.2]],                         // Eb: G … E♭ G
-      [[0, 13, 0.8], [8, 12, 0.2], [10, 11, 0.2]],                        //     B♭ … A♭ G
-      [[0, 11, 0.4], [4, 10, 0.4], [8, 9, 0.4]],                          //     G F E♭
-      [[0, 10, 1.1]],                                                     // Bb: F (held)
-      [[0, 10, 0.8], [8, 8, 0.2], [10, 10, 0.2]],                         //     F … D F
-      [[0, 12, 0.8], [8, 11, 0.2], [10, 10, 0.2]],                        //     A♭ … G F
-      [[0, 10, 0.4], [4, 12, 0.4], [8, 10, 0.4]],                         //     F A♭ F
-      [[0, 9, 0.75], [6, 8, 0.1], [7, 9, 0.1], [8, 10, 0.1], [9, 11, 0.1], [10, 12, 0.1], [11, 13, 0.1]], // Eb: E♭, run up
-      [[0, 13, 0.8], [8, 11, 0.2], [10, 13, 0.2]],                        //     B♭ … G B♭
-      [[0, 13, 0.4], [4, 12, 0.2], [6, 11, 0.2], [8, 12, 0.4]],           //     B♭ A♭ G A♭
-      [[0, 12, 0.8], [8, 11, 0.2], [10, 12, 0.2]],                        // Ab: A♭ … G A♭
-      [[0, 9, 0.4], [4, 7, 0.4], [8, 9, 0.4]],                            //     E♭ C E♭
-      [[0, 11, 0.8], [8, 9, 0.2], [10, 11, 0.2]],                         // Eb: G … E♭ G
-      [[0, 10, 0.4], [4, 8, 0.4], [8, 10, 0.2], [10, 12, 0.2]],           // Bb: F D F A♭
-      [[0, 9, 1.1]],                                                      // Eb: E♭ (held)
-      [[4, 4, 0.1], [5, 6, 0.1], [6, 7, 0.1], [7, 8, 0.1], [8, 9, 0.1], [9, 8, 0.1], [10, 9, 0.1], [11, 10, 0.1]], // run back to the top
+      [[0, 9, 0.35], [4, 11, 0.35], [8, 13, 0.35]],                                   // Eb: E♭ G B♭
+      [[0, 12, 0.2], [2, 11, 0.2], [4, 10, 0.2], [6, 11, 0.2], [8, 9, 0.35]],         //     A♭ G F G E♭
+      [[0, 11, 0.35], [4, 9, 0.2], [6, 11, 0.2], [8, 13, 0.2], [10, 11, 0.2]],        //     G E♭ G B♭ G
+      [[0, 10, 0.75], [8, 8, 0.2], [10, 10, 0.2]],                                    // Bb: F … D F
+      [[0, 12, 0.35], [4, 10, 0.2], [6, 12, 0.2], [8, 13, 0.35]],                     //     A♭ F A♭ B♭
+      [[0, 12, 0.2], [2, 11, 0.2], [4, 10, 0.2], [6, 8, 0.2], [8, 10, 0.35]],         //     A♭ G F D F
+      [[0, 8, 0.35], [4, 6, 0.2], [6, 8, 0.2], [8, 10, 0.2], [10, 12, 0.2]],          //     D B♭ D F A♭
+      [[0, 11, 0.6], [6, 10, 0.1], [7, 9, 0.1], [8, 8, 0.1], [9, 9, 0.1], [10, 10, 0.1], [11, 12, 0.1]], // Eb: G, run
+      [[0, 13, 0.35], [4, 11, 0.2], [6, 13, 0.2], [8, 11, 0.35]],                     //     B♭ G B♭ G
+      [[0, 9, 0.2], [2, 11, 0.2], [4, 13, 0.2], [6, 12, 0.2], [8, 11, 0.2], [10, 12, 0.2]], //  E♭ G B♭ A♭ G A♭
+      [[0, 12, 0.5], [6, 11, 0.15], [8, 9, 0.2], [10, 7, 0.2]],                       // Ab: A♭ G E♭ C
+      [[0, 9, 0.35], [4, 12, 0.35], [8, 11, 0.2], [10, 10, 0.2]],                     //     E♭ A♭ G F
+      [[0, 11, 0.35], [4, 9, 0.2], [6, 10, 0.2], [8, 11, 0.2], [10, 13, 0.2]],        // Eb: G E♭ F G B♭
+      [[0, 12, 0.2], [2, 11, 0.2], [4, 10, 0.35], [8, 8, 0.2], [10, 6, 0.2]],         // Bb: A♭ G F D B♭
+      [[0, 9, 0.75], [8, 11, 0.2], [10, 9, 0.2]],                                     // Eb: E♭ … G E♭
+      [[0, 7, 0.35], [4, 4, 0.1], [5, 6, 0.1], [6, 7, 0.1], [7, 8, 0.1], [8, 9, 0.1], [9, 7, 0.1], [10, 6, 0.1], [11, 8, 0.1]], // run back to the top
     ],
   };
 
@@ -210,16 +212,16 @@ const Starters = (() => {
       for (const st of [4, 8]) for (const n of NORTENO.strum[ch]) withLen(sexto, b, st, ladder('pluck', n), 0.15);
       for (const [st, n, dur] of RAMON.accordion[i]) {
         withLen(accordion, b, st, ladder('accordion', n), dur);
-        withLen(accordion, b, st, ladder('accordion', n - 2), dur);       // harmony a third below
+        if (dur > 0.1) withLen(accordion, b, st, ladder('accordion', n - 2), dur);   // a third below (runs stay single)
       }
     }
     return {
       inst: { melody: 'accordion', bass: 'pbass' },
-      layers: [
-        { name: 'Drums', events: drums },
-        { name: 'Bass', events: bass },
-        { name: 'Bajo sexto', events: sexto },
-        { name: 'Accordion', events: accordion },
+      layers: [                                    // the accordion leads; the band sits under it
+        { name: 'Drums', events: drums, vol: 0.85 },
+        { name: 'Bass', events: bass, vol: 0.9 },
+        { name: 'Bajo sexto', events: sexto, vol: 0.75 },
+        { name: 'Accordion', events: accordion, vol: 1.15 },
       ],
     };
   }
