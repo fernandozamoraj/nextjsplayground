@@ -1,5 +1,8 @@
 # Changelog
 
+## DesktopBeats page 1.8.0 — 2026-12-05
+- `public/desktop-beats/` updated to app v0.21.0: a volume slider on every layer.
+
 ## DesktopBeats page 1.7.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.20.0: change the instrument of a layer (⋯ menu) or of
   selected notes, keeping every note.

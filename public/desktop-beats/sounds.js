@@ -151,6 +151,25 @@ const Sounds = (() => {
 
     const chokeGroups = {}; // last gain node per choke group (mono 808, hat choke)
 
+    // One volume bus per layer (any key), so a layer's level can change while its notes sound.
+    // `dest` is where the note being built goes: its layer's bus, or straight to master.
+    const buses = new Map();
+    let dest = master;
+    function bus(key, gain = 1) {
+      let b = buses.get(key);
+      if (!b) {
+        b = ac.createGain();
+        b.gain.value = gain;
+        b.level = gain;
+        b.connect(master);
+        buses.set(key, b);
+      } else if (b.level !== gain) {
+        b.level = gain;
+        b.gain.setTargetAtTime(gain, ac.currentTime, 0.015);   // smooth, no clicks while dragging
+      }
+      return b;
+    }
+
     function noise() {
       const s = ac.createBufferSource();
       s.buffer = noiseBuf;
@@ -192,16 +211,16 @@ const Sounds = (() => {
         o.frequency.setValueAtTime(150, t);
         o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
         const g = decayGain(t, 1.0, 0.8);
-        o.connect(g).connect(master);
+        o.connect(g).connect(dest);
         o.start(t); o.stop(t + 0.85);
 
         const n = noise(), hp = filter('highpass', 3000), ng = decayGain(t, 0.25, 0.02);
-        n.connect(hp).connect(ng).connect(master);
+        n.connect(hp).connect(ng).connect(dest);
         n.start(t); n.stop(t + 0.03);
       },
       snare(t) {
         const n = noise(), hp = filter('highpass', 1200), ng = decayGain(t, 0.7, 0.18);
-        n.connect(hp).connect(ng).connect(master);
+        n.connect(hp).connect(ng).connect(dest);
         n.start(t); n.stop(t + 0.2);
 
         const o = ac.createOscillator();
@@ -209,7 +228,7 @@ const Sounds = (() => {
         o.frequency.setValueAtTime(190, t);
         o.frequency.exponentialRampToValueAtTime(150, t + 0.1);
         const og = decayGain(t, 0.55, 0.1);
-        o.connect(og).connect(master);
+        o.connect(og).connect(dest);
         o.start(t); o.stop(t + 0.12);
       },
       clap(t) {
@@ -222,14 +241,14 @@ const Sounds = (() => {
         }
         p.setValueAtTime(0.9, t + 0.034);
         p.exponentialRampToValueAtTime(0.001, t + 0.26);
-        n.connect(bp).connect(g).connect(master);
+        n.connect(bp).connect(g).connect(dest);
         n.start(t); n.stop(t + 0.28);
       },
       hat(t, s) {
         const n = noise(), hp = filter('highpass', 7000), bp = filter('bandpass', 10000, 0.8);
         const g = decayGain(t, 0.35, s.decay);
         choke('hat', t, s.id === 'ohat' ? { gain: g, end: t + s.decay } : null);
-        n.connect(hp).connect(bp).connect(g).connect(master);
+        n.connect(hp).connect(bp).connect(g).connect(dest);
         n.start(t); n.stop(t + s.decay + 0.02);
       },
       tom(t) {
@@ -238,7 +257,7 @@ const Sounds = (() => {
         o.frequency.setValueAtTime(140, t);
         o.frequency.exponentialRampToValueAtTime(85, t + 0.3);
         const g = decayGain(t, 0.75, 0.45);
-        o.connect(g).connect(master);
+        o.connect(g).connect(dest);
         o.start(t); o.stop(t + 0.5);
       },
       bass(t, s, out, len) {
@@ -439,12 +458,14 @@ const Sounds = (() => {
       // len: how long the note is held, in seconds (undefined = the instrument's usual length).
       // Infinity holds it until the returned voice's release() is called (a key or pad held down).
       // Returns null for drums, which always play out.
-      play(id, t, len) {
+      // busKey: the layer it belongs to (see bus()); gain: that layer's level.
+      play(id, t, len, busKey, gain = 1) {
         const s = byId[id];
         if (!s) return null;
+        dest = busKey == null ? master : bus(busKey, gain);
         if (!(s.type in HOLD)) { voices[s.type](t, s); return null; }
         const gate = ac.createGain();
-        gate.connect(master);
+        gate.connect(dest);
         const sustained = !DECAYS.has(s.type);
         const held = len === Infinity;
         building = [];
@@ -463,6 +484,7 @@ const Sounds = (() => {
           },
         };
       },
+      bus,
       // Metronome tick; accent on the first beat of the bar. Returns its gain node so a
       // pending tick (e.g. a count-in that was stopped) can be silenced.
       click(t, accent) {
@@ -489,13 +511,20 @@ const Sounds = (() => {
     return ctx;
   }
 
-  function play(id, when, len) {
+  // Layer levels (gain per bus key), kept here so they apply as soon as the audio starts.
+  const levels = {};
+  function setLevel(key, gain) {
+    levels[key] = gain;
+    if (live) live.bus(key, gain);
+  }
+  // busKey: the layer the note belongs to, so it plays at that layer's level (optional).
+  function play(id, when, len, busKey) {
     if (!live) return null;
-    return live.play(id, Math.max(when ?? ctx.currentTime, ctx.currentTime), len);
+    return live.play(id, Math.max(when ?? ctx.currentTime, ctx.currentTime), len, busKey, levels[busKey] ?? 1);
   }
   // Start a note now and keep it sounding until the returned voice is released (null for drums).
-  function hold(id) {
-    const v = play(id, undefined, Infinity);
+  function hold(id, busKey) {
+    const v = play(id, undefined, Infinity, busKey);
     return v && { release: () => v.release(ctx.currentTime) };
   }
 
@@ -504,7 +533,7 @@ const Sounds = (() => {
   }
 
   // ---------- render to WAV ----------
-  // events: [{ t, s, d? }] (d = note length), seconds: length of the file. Resolves to a 16-bit stereo 44.1 kHz WAV Blob.
+  // events: [{ t, s, d?, g? }] (d = note length, g = its layer's level), seconds: length of the file. Resolves to a 16-bit stereo 44.1 kHz WAV Blob.
   async function renderWav(events, seconds) {
     return encodeWav(await renderBuffer(events, seconds));
   }
@@ -514,7 +543,10 @@ const Sounds = (() => {
     const rate = 44100;
     const oc = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate);
     const eng = makeEngine(oc);
-    for (const ev of [...events].sort((a, b) => a.t - b.t)) eng.play(ev.s, ev.t, ev.d);   // in order, for chokes
+    for (const ev of [...events].sort((a, b) => a.t - b.t)) {               // in order, for chokes
+      const g = ev.g ?? 1;
+      eng.play(ev.s, ev.t, ev.d, g === 1 ? null : `g${g}`, g);
+    }
     return oc.startRendering();
   }
 
@@ -546,7 +578,7 @@ const Sounds = (() => {
 
   return {
     SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, BASS_KEYS, MELODY_KEYS, OCTAVES,
-    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, click, renderWav, renderBuffer, canHold, noteLen, swapInstrument,
+    MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, setLevel, click, renderWav, renderBuffer, canHold, noteLen, swapInstrument,
     get ctx() { return ctx; },
   };
 })();

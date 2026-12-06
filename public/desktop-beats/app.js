@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.20.0';
+  const VERSION = '0.21.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -41,7 +41,7 @@
       snap: state.snap, countIn: state.countIn,
       melodyInst: state.melodyInst, bassInst: state.bassInst, octave: state.octave,
       loop: state.loop,
-      layers: state.layers.map(({ id, name, on, events, mutes }) => ({ id, name, on, events, mutes })),
+      layers: state.layers.map(({ id, name, on, vol, events, mutes }) => ({ id, name, on, vol, events, mutes })),
     };
     try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) { /* private mode */ }
   }
@@ -51,7 +51,7 @@
       const data = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
       if (data && Array.isArray(data.layers) && data.layers.length) {
         state.layers = data.layers.map(l => ({
-          id: l.id, name: l.name, on: l.on !== false,
+          id: l.id, name: l.name, on: l.on !== false, vol: cleanVol(l.vol ?? 1),
           events: (l.events || []).filter(e => Sounds.byId[e.s] && e.t >= 0 && e.t < DURATION),
           mutes: cleanMutes(l.mutes),
         }));
@@ -85,7 +85,7 @@
     const style = Starters.STYLES[key];
     if (!style) return;
     const beat = Starters.make(key, DURATION);
-    state.layers = beat.layers.map(l => ({ id: nextId++, name: l.name, on: true, events: l.events, mutes: [] }));
+    state.layers = beat.layers.map(l => ({ id: nextId++, name: l.name, on: true, vol: 1, events: l.events, mutes: [] }));
     state.armedId = state.layers[0].id;
     state.bpm = beat.bpm;
     if (style.bars) state.loop = { on: true, a: 0, b: style.bars };
@@ -159,7 +159,7 @@
 
   function addLayer(name) {
     const id = nextId++;
-    const layer = { id, name: name || `Layer ${id}`, on: true, events: [], mutes: [] };
+    const layer = { id, name: name || `Layer ${id}`, on: true, vol: 1, events: [], mutes: [] };
     state.layers.push(layer);
     state.armedId = id;
     return layer;
@@ -178,12 +178,14 @@
           <input class="name" type="text" maxlength="24">
           <button class="toggle ${layer.on ? 'on' : 'off'}" title="Turn this layer on/off">${layer.on ? 'ON' : 'OFF'}</button>
           <button class="more" title="Clear, duplicate or delete this layer">⋯</button>
+          <label class="vol"><span>🔊</span><input type="range" min="0" max="150" step="5" aria-label="Layer volume"><span class="vol-val"></span></label>
         </div>
         <div class="lane"><canvas></canvas></div>`;
       row.querySelector('.name').value = layer.name;
       layer.el = row;
       layer.canvas = row.querySelector('canvas');
       box.appendChild(row);
+      showVol(layer);
       updateCount(layer);
       dirty.add(layer);
     }
@@ -197,7 +199,7 @@
     let name = base.slice(0, 24);
     for (let n = 2; names.has(name); n++) name = `${base.slice(0, 24 - String(n).length - 1)} ${n}`;
     const copy = {
-      id: nextId++, name, on: layer.on,
+      id: nextId++, name, on: layer.on, vol: layer.vol ?? 1,
       events: layer.events.map(e => ({ ...e })),
       mutes: layer.mutes.map(([a, b]) => [a, b]),
     };
@@ -205,6 +207,25 @@
     state.armedId = copy.id;
     renderLayers();
     afterEdit();
+  }
+
+  // ---------- layer volume ----------
+  // layer.vol is 0–1.5 (the slider's 0–150 %); the gain is its square, which sounds more even.
+  const volGain = layer => (layer.vol ?? 1) ** 2;
+  const cleanVol = v => (Number.isFinite(+v) ? clamp(Math.round(+v * 100) / 100, 0, 1.5) : 1);
+  function showVol(layer) {
+    const pct = Math.round((layer.vol ?? 1) * 100);
+    const box = layer.el.querySelector('.vol');
+    box.querySelector('input').value = pct;
+    box.querySelector('.vol-val').textContent = `${pct}%`;
+    box.classList.toggle('changed', pct !== 100);
+    box.title = `Volume ${pct}% (double-click for 100%)`;
+    Sounds.setLevel(layer.id, volGain(layer));
+  }
+  function setVol(layer, pct) {
+    layer.vol = cleanVol(pct / 100);
+    showVol(layer);
+    save();
   }
 
   const hitsText = layer => `${layer.events.length} hit${layer.events.length === 1 ? '' : 's'}`;
@@ -215,7 +236,7 @@
 
   function onLayerClick(e) {
     const row = e.target.closest('.layer');
-    if (!row || e.target.closest('.lane')) return;   // lanes are handled by the hit-editing pointer code
+    if (!row || e.target.closest('.lane, .vol')) return;   // lanes: hit editing; the volume slider: its own
     const layer = state.layers.find(l => l.id === +row.dataset.id);
     const btn = e.target.closest('button');
     if (btn) btn.blur();
@@ -285,7 +306,7 @@
     allDirty();
     if (state.mode === 'stopped') {                         // hear the new sound right away
       Sounds.init();
-      Sounds.play(hits[0].s, undefined, Math.min(Sounds.noteLen(hits[0]), 1));
+      Sounds.play(hits[0].s, undefined, Math.min(Sounds.noteLen(hits[0]), 1), owner(hits[0])?.id);
     }
   }
 
@@ -452,7 +473,7 @@
         if (when > horizon || ev.t >= end) break;
         // ON/OFF and muted segments are checked as each hit is scheduled, so changes apply mid-play.
         if (ev.layer.on && state.layers.includes(ev.layer) && !isMuted(ev.layer, ev.t)) {
-          const v = Sounds.play(ev.s, when, ev.ev.d);
+          const v = Sounds.play(ev.s, when, ev.ev.d, ev.layer.id);
           if (v) sounding.push({ v, end: when + Sounds.noteLen(ev.ev) + 1 });
         }
         state.qi++;
@@ -764,7 +785,7 @@
   // ---------- playing sounds ----------
   function hit(id) {
     Sounds.init();
-    const held = { voice: Sounds.hold(id), at: Sounds.ctx.currentTime, ev: null, layer: null };
+    const held = { voice: Sounds.hold(id, armed()?.id), at: Sounds.ctx.currentTime, ev: null, layer: null };
     flashPad(id);
     if (state.mode !== 'recording') return held;
     const layer = armed();
@@ -1370,7 +1391,7 @@
     return {
       armedId: state.armedId, bpm: state.bpm, metronome: state.metronome,
       layers: state.layers.map(l => ({
-        id: l.id, name: l.name, on: l.on,
+        id: l.id, name: l.name, on: l.on, vol: l.vol ?? 1,
         events: l.events.map(e => ({ ...e })), mutes: l.mutes.map(([a, b]) => [a, b]),
       })),
     };
@@ -1458,7 +1479,7 @@
       edit = { kind: 'stretch', x0: e.clientX, y0: e.clientY, ev, d0: Sounds.noteLen(ev), group, moved: false };
     } else if (ev) {
       Sounds.init();
-      Sounds.play(ev.s, undefined, Math.min(Sounds.noteLen(ev), 1.5));   // hear what you grabbed
+      Sounds.play(ev.s, undefined, Math.min(Sounds.noteLen(ev), 1.5), layer.id);   // hear what you grabbed
       if (e.shiftKey) selection.has(ev) ? selection.delete(ev) : selection.add(ev);
       else if (!selection.has(ev)) selection = new Set([ev]);
       edit = { kind: 'move', x0: e.clientX, y0: e.clientY, li0: li, ev, shift: e.shiftKey, moved: false, dt: 0, dl: 0 };
@@ -1721,7 +1742,7 @@
       app: 'DesktopBeats', format: FILE_FORMAT, version: VERSION, saved: new Date().toISOString(),
       bpm: state.bpm, metronome: state.metronome,
       layers: state.layers.map(l => ({
-        name: l.name, on: l.on,
+        name: l.name, on: l.on, ...((l.vol ?? 1) !== 1 ? { vol: l.vol } : {}),
         events: [...l.events].sort((a, b) => a.t - b.t).map(({ t, s, d }) => (d != null ? { t, s, d } : { t, s })),
         mutes: l.mutes.map(([a, b]) => [a, b]),
       })),
@@ -1749,7 +1770,8 @@
   let exporting = false;
   async function exportWav() {
     if (exporting) return;
-    const events = state.layers.filter(l => l.on).flatMap(l => l.events.filter(e => !isMuted(l, e.t)));
+    const events = state.layers.filter(l => l.on && volGain(l) > 0)
+      .flatMap(l => l.events.filter(e => !isMuted(l, e.t)).map(e => ({ ...e, g: volGain(l) })));
     if (!events.length) {
       ask({ title: 'Nothing to export', message: 'There are no unmuted hits on layers that are ON.', cancel: null });
       return;
@@ -1787,7 +1809,7 @@
         } else skipped++;
       }
       return {
-        name: String(l?.name || `Layer ${i + 1}`).slice(0, 24), on: l?.on !== false, events,
+        name: String(l?.name || `Layer ${i + 1}`).slice(0, 24), on: l?.on !== false, vol: cleanVol(l?.vol ?? 1), events,
         mutes: cleanMutes(l?.mutes),                        // files from before 0.6.0 have none
       };
     });
@@ -1817,7 +1839,7 @@
     stop(true);
     pushUndo();
     state.layers = beat.layers.map(l => ({
-      id: nextId++, on: l.on !== false, name: l.name, events: l.events, mutes: l.mutes || [],
+      id: nextId++, on: l.on !== false, vol: cleanVol(l.vol ?? 1), name: l.name, events: l.events, mutes: l.mutes || [],
     }));
     state.armedId = state.layers[0].id;
     state.bpm = beat.bpm;
@@ -2026,6 +2048,26 @@
     box.addEventListener('pointerup', onLaneUp);
     box.addEventListener('pointercancel', onLaneUp);
     box.addEventListener('pointerleave', () => { if (!edit) hideTip(); });
+    const volLayer = el => state.layers.find(l => l.id === +el.closest('.layer').dataset.id);
+    let volDrag = null;
+    box.addEventListener('input', e => {
+      if (!e.target.closest('.vol')) return;
+      const layer = volLayer(e.target);
+      if (volDrag !== layer) { pushUndo(); volDrag = layer; }   // one undo step per drag
+      setVol(layer, +e.target.value);
+    });
+    box.addEventListener('change', e => {
+      if (!e.target.closest('.vol')) return;
+      volDrag = null;
+      e.target.blur();                                       // keep the keyboard for playing
+    });
+    box.addEventListener('dblclick', e => {
+      if (!e.target.closest('.vol')) return;
+      const layer = volLayer(e.target);
+      if ((layer.vol ?? 1) === 1) return;
+      pushUndo();
+      setVol(layer, 100);
+    });
     window.addEventListener('keyup', e => {
       if (e.key === 'Alt') setCopy(false);
       letGoOf('key:' + e.key.toLowerCase());

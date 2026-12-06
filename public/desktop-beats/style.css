@@ -126,6 +126,10 @@ body[data-drag=copy], body[data-drag=copy] * { cursor: copy !important; }
 .layer .toggle.on { background: #1f6b3a; border-color: #2e9e57; }
 .layer .toggle.off { color: var(--dim); }
 .layer .more { padding: 4px 8px; font-size: 13px; color: var(--dim); }
+.layer .vol { display: flex; align-items: center; gap: 6px; width: 100%; font-size: 11px; color: var(--dim); }
+.layer .vol input { flex: 1; min-width: 0; height: 14px; accent-color: var(--accent); cursor: pointer; touch-action: none; }
+.layer .vol-val { min-width: 32px; text-align: right; font: 11px ui-monospace, Menlo, monospace; }
+.layer .vol.changed .vol-val { color: var(--accent); }
 
 .playhead-area {
   position: absolute; top: 0; bottom: 0; left: var(--head-w); right: 0; pointer-events: none;
