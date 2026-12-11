@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.26.0';
+  const VERSION = '0.27.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -24,9 +24,11 @@
     countIn: true,       // one bar of clicks before recording starts
     countInEnd: 0,       // AudioContext time the count-in finishes (0 = none running)
     countInNodes: [],    // pending count-in clicks, silenced if stopped early
-    melodyInst: 0,       // index into Sounds.MELODY_INSTRUMENTS (Tab / 1–6 / ◀ ▶)
-    bassInst: 0,         // index into Sounds.BASS_INSTRUMENTS (Shift+Tab / ◀ ▶)
-    octave: 0,           // melody row octave shift, -1…1 (, and . keys)
+    tab: 'drums',        // which pads are showing and what the keyboard plays: drums | bass | melody
+    melodyInst: 0,       // index into Sounds.MELODY_INSTRUMENTS
+    bassInst: 0,         // index into Sounds.BASS_INSTRUMENTS
+    octave: 0,           // melody octave shift, -1…1 (, and . keys)
+    bassOctave: 0,       // the same for the bass
     loop: { on: false, a: 0, b: 4 },   // loop region in whole bars [a, b); seconds follow the BPM
     prevSeg: null,       // the pass still sounding while the next loop pass is already scheduled
     passUndo: false,     // take an undo snapshot when the next recorded loop pass begins
@@ -40,6 +42,7 @@
       v: 1, armedId: state.armedId, metronome: state.metronome, bpm: state.bpm,
       snap: state.snap, countIn: state.countIn,
       melodyInst: state.melodyInst, bassInst: state.bassInst, octave: state.octave,
+      tab: state.tab, bassOctave: state.bassOctave,
       loop: state.loop,
       layers: state.layers.map(({ id, name, on, vol, events, mutes }) => ({ id, name, on, vol, events, mutes })),
     };
@@ -67,6 +70,8 @@
         state.melodyInst = pick(data.melodyInst, Sounds.MELODY_INSTRUMENTS.length);
         state.bassInst = pick(data.bassInst, Sounds.BASS_INSTRUMENTS.length);
         state.octave = Sounds.OCTAVES.includes(data.octave) ? data.octave : 0;
+        state.bassOctave = Sounds.OCTAVES.includes(data.bassOctave) ? data.bassOctave : 0;
+        state.tab = TABS.includes(data.tab) ? data.tab : 'drums';
         const lp = data.loop;
         if (lp && Number.isInteger(lp.a) && Number.isInteger(lp.b) && lp.a >= 0 && lp.b > lp.a) {
           state.loop = { on: !!lp.on, a: lp.a, b: lp.b };
@@ -846,47 +851,59 @@
   }
   const letGoOfAll = () => [...holding.keys()].forEach(letGoOf);
 
-  // Pads are keyed by keyboard key: the bass and melody rows play whichever instrument is selected.
-  const padByKey = {};
-  const padFor = id => padByKey[Sounds.byId[id]?.key];
+  // One set of pads shows at a time: the drum pads, or a piano keyboard for the bass or melody
+  // instrument. Pads are keyed by keyboard key.
+  const TABS = ['drums', 'bass', 'melody'];
+  let padByKey = {};
+  // The pad on screen that plays this sound's note (none if it belongs to another tab).
+  const padFor = id => {
+    const s = Sounds.byId[id];
+    return s && s.group.toLowerCase() === state.tab ? padByKey[s.key] : undefined;
+  };
   function renderPads() {
-    const box = $('#pads');
-    box.innerHTML = '';
-    const group = (title, keys, controls = '') => {
-      const g = document.createElement('div');
-      g.className = 'group';
-      g.innerHTML = `<h3><span>${title}</span>${controls}</h3><div class="grid"></div>`;
-      box.appendChild(g);
-      for (const key of keys) {
-        const b = document.createElement('button');
-        b.className = 'pad';
-        b.innerHTML = `<span class="key">${key}</span><span class="nm"></span>`;
-        b.addEventListener('pointerdown', e => {
-          e.preventDefault();
-          const id = Sounds.soundForKey(key, state);
-          press(b, id);
-          startPadDrag(e, id);
-        });
-        for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => letGoOf(b));
-        g.querySelector('.grid').appendChild(b);
-        padByKey[key] = b;
-      }
-      return g;
-    };
-    // "Select instrument" dropdowns (Tab / Shift+Tab / 1–6 still work from the keyboard).
+    const box = $('#pads'), drums = state.tab === 'drums';
+    padByKey = {};
+    // "Select instrument" dropdown for the bass or melody tab.
     const pick = (which, list, label) =>
       `<select class="inst-select" data-inst="${which}" title="${label}" aria-label="${label}">` +
       list.map((inst, i) => `<option value="${i}">${inst.name}</option>`).join('') + '</select>';
-    group('Drums', Sounds.DRUM_KEYS);
-    group('Bass', Sounds.BASS_KEYS, pick('bass', Sounds.BASS_INSTRUMENTS, 'Bass sound (Shift+Tab)'));
-    group('Melody', Sounds.MELODY_KEYS, pick('melody', Sounds.MELODY_INSTRUMENTS, 'Melody instrument (Tab, or 1–6)') +
-      `<span class="octave"><button data-oct="-1" title="Octave down (,)">−</button>` +
-      `<b class="oct"></b><button data-oct="1" title="Octave up (.)">+</button></span>`);
+    box.innerHTML = '<div class="group"><div class="pad-head"><div class="tabs" role="tablist">' +
+      TABS.map((t, i) => `<button role="tab" data-tab="${t}" aria-selected="${t === state.tab}" ` +
+        `title="Show the ${t} pads (${i + 1})">${t[0].toUpperCase() + t.slice(1)}</button>`).join('') + '</div>' +
+      (drums ? '' :
+        (state.tab === 'bass' ? pick('bass', Sounds.BASS_INSTRUMENTS, 'Bass sound (Tab)')
+          : pick('melody', Sounds.MELODY_INSTRUMENTS, 'Melody instrument (Tab)')) +
+        '<span class="octave"><button data-oct="-1" title="Octave down (,)">−</button>' +
+        '<b class="oct"></b><button data-oct="1" title="Octave up (.)">+</button></span>') +
+      `</div><div class="${drums ? 'grid' : 'piano'}"></div></div>`;
+    const grid = box.querySelector(drums ? '.grid' : '.piano');
+    let white = 0;
+    for (const key of drums ? Sounds.DRUM_KEYS : Sounds.PIANO_KEYS) {
+      const b = document.createElement('button');
+      b.className = 'pad';
+      b.innerHTML = `<span class="key">${key}</span><span class="nm"></span>`;
+      if (!drums) {                                        // a black key sits between two white ones
+        const black = Sounds.byId[Sounds.soundForKey(key, state)].short.length > 2;
+        b.classList.add(black ? 'black' : 'white');
+        b.style.gridColumn = `${black ? white * 2 : white++ * 2 + 1} / span 2`;
+        b.style.gridRow = black ? 1 : 2;
+      }
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        const id = Sounds.soundForKey(key, state);
+        press(b, id);
+        startPadDrag(e, id);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => letGoOf(b));
+      grid.appendChild(b);
+      padByKey[key] = b;
+    }
     box.onclick = e => {
-      const b = e.target.closest('button[data-oct]');
+      const b = e.target.closest('button[data-oct], button[data-tab]');
       if (!b) return;
       b.blur();
-      shiftOctave(+b.dataset.oct);
+      if (b.dataset.tab) setTab(b.dataset.tab);
+      else shiftOctave(+b.dataset.oct);
     };
     box.onchange = e => {
       const sel = e.target.closest('select[data-inst]');
@@ -897,7 +914,18 @@
     refreshPads();
   }
 
-  // Relabel and recolor the pads for the current instruments and octave.
+  function setTab(tab) {
+    if (tab === state.tab) return;
+    letGoOfAll();                                          // the held pads are about to disappear
+    hoverId = null;
+    state.tab = tab;
+    renderPads();
+    save();
+  }
+
+  const octaveKey = () => (state.tab === 'bass' ? 'bassOctave' : 'octave');
+
+  // Relabel and recolor the pads for the current instrument and octave.
   function refreshPads() {
     for (const [key, b] of Object.entries(padByKey)) {
       const s = Sounds.byId[Sounds.soundForKey(key, state)];
@@ -905,11 +933,13 @@
       b.querySelector('.nm').textContent = s.short;
       b.title = s.name;
     }
-    $('#pads [data-inst=melody]').value = state.melodyInst;
-    $('#pads [data-inst=bass]').value = state.bassInst;
-    $('#pads .oct').textContent = state.octave ? `Oct ${state.octave > 0 ? '+' : '−'}1` : 'Oct 0';
-    $('#pads [data-oct="-1"]').disabled = state.octave <= Sounds.OCTAVES[0];
-    $('#pads [data-oct="1"]').disabled = state.octave >= Sounds.OCTAVES[Sounds.OCTAVES.length - 1];
+    if (state.tab !== 'drums') {
+      const o = state[octaveKey()];
+      $('#pads [data-inst]').value = state.tab === 'bass' ? state.bassInst : state.melodyInst;
+      $('#pads .oct').textContent = o ? `Oct ${o > 0 ? '+' : '−'}1` : 'Oct 0';
+      $('#pads [data-oct="-1"]').disabled = o <= Sounds.OCTAVES[0];
+      $('#pads [data-oct="1"]').disabled = o >= Sounds.OCTAVES[Sounds.OCTAVES.length - 1];
+    }
     markSelectedPads();
   }
 
@@ -925,10 +955,11 @@
     save();
   }
   function shiftOctave(d) {
+    if (state.tab === 'drums') return;
     const lo = Sounds.OCTAVES[0], hi = Sounds.OCTAVES[Sounds.OCTAVES.length - 1];
-    const o = Math.max(lo, Math.min(hi, state.octave + d));
-    if (o === state.octave) return;
-    state.octave = o;
+    const k = octaveKey(), o = Math.max(lo, Math.min(hi, state[k] + d));
+    if (o === state[k]) return;
+    state[k] = o;
     refreshPads();
     save();
   }
@@ -1320,8 +1351,8 @@
   }
   // Outline the pads of every sound in the selection, so you can see which keys play them.
   function markSelectedPads() {
-    const keys = new Set([...selection].map(e => Sounds.byId[e.s].key));
-    for (const [key, el] of Object.entries(padByKey)) el.classList.toggle('sel', keys.has(key));
+    const pads = new Set([...selection].map(e => padFor(e.s)));
+    for (const el of Object.values(padByKey)) el.classList.toggle('sel', pads.has(el));
   }
 
   let lastPos = 0;
@@ -1987,7 +2018,7 @@
   async function newBeat() {
     if (!(await replaceBeat({ bpm: 120, metronome: false, layers: [{ name: 'Drums', events: [] }] },
       'A new beat', 'Start new'))) return;
-    state.melodyInst = 0; state.bassInst = 0; state.octave = 0;   // Piano, 808, middle octave
+    state.melodyInst = 0; state.bassInst = 0; state.octave = 0; state.bassOctave = 0;   // Piano, 808, middle octaves
     refreshPads();
     save();
     seek(0);
@@ -2028,9 +2059,9 @@
     if (key === '-' || key === '_') return zoomBy(2);
     if (key === '0') return zoomAll();
     if (key === 'l') return toggleLoop();
-    if (key === 'k') { if (!e.repeat) tapTempo(); return; }
-    if (key === 'tab') { e.preventDefault(); return cycleInst(e.shiftKey ? 'bass' : 'melody', 1); }
-    if (/^[1-9]$/.test(key) && +key <= Sounds.MELODY_INSTRUMENTS.length) return setInst('melody', +key - 1);
+    if (key === 'k' && state.tab === 'drums') { if (!e.repeat) tapTempo(); return; }   // else K is a note
+    if (key === 'tab') { e.preventDefault(); return state.tab !== 'drums' && cycleInst(state.tab, e.shiftKey ? -1 : 1); }
+    if (/^[1-3]$/.test(key)) return setTab(TABS[+key - 1]);
     if (key === ',' || key === '<') return shiftOctave(-1);
     if (key === '.' || key === '>') return shiftOctave(1);
     const id = Sounds.soundForKey(key, state);

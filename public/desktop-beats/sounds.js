@@ -5,16 +5,20 @@
 'use strict';
 
 const Sounds = (() => {
-  // Bass and melody share one scale (C natural minor) so anything you play fits together.
-  const SCALE = [0, 2, 3, 5, 7, 8, 10, 12];
-  const NOTE_NAMES = ['C', 'D', 'E♭', 'F', 'G', 'A♭', 'B♭', 'C'];
+  const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B', 'C'];
   const DRUM_KEYS = ['a', 's', 'd', 'f', 'g', 'h'];
-  const BASS_KEYS = ['z', 'x', 'c', 'v', 'b', 'n', 'm'];
-  const MELODY_KEYS = ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i'];
-  const OCTAVES = [-1, 0, 1];                       // melody row octave shift (, and . keys)
+  // Bass and melody are played like a piano: one key per semitone from C up to the next C. The
+  // home row is the white keys, the row above it the black keys.
+  const PIANO_KEYS = ['a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j', 'k'];
+  // The semitones of C natural minor, then the high C. Their ids end in the scale step (bass0…bass7),
+  // as in beats saved before there were 12 notes; the notes in between end in x + semitone (bassx4).
+  const SCALE = [0, 2, 3, 5, 7, 8, 10, 12];
+  // Where each semitone sits in a lane, in scale steps (the in-between notes sit halfway).
+  const STEP = [0, 0.5, 1, 2, 2.5, 3, 3.5, 4, 5, 5.5, 6, 6.5, 7];
+  const OCTAVES = [-1, 0, 1];                       // bass and melody octave shift (, and . keys)
 
-  // Instrument banks. The bass row and the melody row each play one instrument at a time; Tab /
-  // Shift+Tab (or the ◀ ▶ buttons) swap it. `voice` is the synth recipe in makeEngine. The first entry
+  // Instrument banks. Bass and melody each play one instrument at a time, picked from the dropdown
+  // (or Tab / Shift+Tab). `voice` is the synth recipe in makeEngine. The first entry
   // of each keeps the original sound ids (bass0…, piano0…) so older beats still load.
   const MELODY_INSTRUMENTS = [
     { id: 'piano',     name: 'Piano',      voice: 'piano',     hue: 190, sat: 85 },
@@ -43,27 +47,29 @@ const Sounds = (() => {
     { id: 'tom',   name: 'Low Tom',    key: 'h', group: 'Drums', color: '#ff8a4c', type: 'tom' },
   ].map((s, i) => Object.assign(s, { index: i, short: s.name }));
 
-  const bassId = (inst, deg) => `${inst.id}${deg}`;
-  const melodyId = (inst, deg, oct) => `${inst.id}${deg}${oct ? `o${oct}` : ''}`;
+  const noteId = (inst, semi, oct) => {
+    const step = SCALE.indexOf(semi);
+    return `${inst.id}${step >= 0 ? step : `x${semi}`}${oct ? `o${oct}` : ''}`;
+  };
 
-  for (const inst of BASS_INSTRUMENTS) {
-    BASS_KEYS.forEach((key, deg) => SOUNDS.push({
-      id: bassId(inst, deg), name: `${inst.name} ${NOTE_NAMES[deg]}`, short: `${NOTE_NAMES[deg]}2`,
-      key, group: 'Bass', inst: inst.id, type: inst.voice, midi: 36 + SCALE[deg], index: 6 + deg,
-      color: `hsl(${inst.hue + deg * 6} ${inst.sat}% ${58 + deg * 2}%)`,
-    }));
-  }
-  for (const inst of MELODY_INSTRUMENTS) {
-    for (const oct of OCTAVES) {
-      MELODY_KEYS.forEach((key, deg) => {
-        const octNum = (deg === 7 ? 5 : 4) + oct;
-        SOUNDS.push({
-          id: melodyId(inst, deg, oct), name: `${inst.name} ${NOTE_NAMES[deg]}${octNum}`,
-          short: `${NOTE_NAMES[deg]}${octNum}`, key, group: 'Melody', inst: inst.id, type: inst.voice,
-          midi: 60 + SCALE[deg] + 12 * oct, index: 13 + deg,
-          color: `hsl(${inst.hue + deg * 5} ${inst.sat}% ${55 + deg * 2 + oct * 9}%)`,
+  // group, instruments, MIDI number and octave number of its low C, first lane slot, color lightness
+  for (const [group, bank, low, lowOct, slot, light] of [
+    ['Bass', BASS_INSTRUMENTS, 36, 2, 6, 58],
+    ['Melody', MELODY_INSTRUMENTS, 60, 4, 13, 55],
+  ]) {
+    for (const inst of bank) {
+      for (const oct of OCTAVES) {
+        PIANO_KEYS.forEach((key, semi) => {
+          const step = STEP[semi], short = `${NOTE_NAMES[semi]}${lowOct + oct + (semi === 12 ? 1 : 0)}`;
+          SOUNDS.push({
+            id: noteId(inst, semi, oct), name: `${inst.name} ${short}`, short, key, group,
+            inst: inst.id, type: inst.voice, midi: low + semi + 12 * oct,
+            // The bass's high C is squeezed in just above the first melody slot.
+            index: slot + (group === 'Bass' ? Math.min(step, 6.8) : step),
+            color: `hsl(${inst.hue + step * (group === 'Bass' ? 6 : 5)} ${inst.sat}% ${light + step * 2 + oct * 9}%)`,
+          });
         });
-      });
+      }
     }
   }
 
@@ -96,15 +102,18 @@ const Sounds = (() => {
     return to && byId[to] ? to : id;
   }
 
-  // Which sound a keyboard key plays with the current instruments and octave (null if not a sound key).
+  // Which sound a keyboard key plays on the current tab, with its instrument and octave (null if
+  // not a sound key there).
   function soundForKey(key, sel) {
-    let i = DRUM_KEYS.indexOf(key);
-    if (i >= 0) return SOUNDS[i].id;
-    i = BASS_KEYS.indexOf(key);
-    if (i >= 0) return bassId(BASS_INSTRUMENTS[sel.bassInst], i);
-    i = MELODY_KEYS.indexOf(key);
-    if (i >= 0) return melodyId(MELODY_INSTRUMENTS[sel.melodyInst], i, sel.octave);
-    return null;
+    if (sel.tab === 'drums') {
+      const i = DRUM_KEYS.indexOf(key);
+      return i >= 0 ? SOUNDS[i].id : null;
+    }
+    const semi = PIANO_KEYS.indexOf(key);
+    if (semi < 0) return null;
+    return sel.tab === 'bass'
+      ? noteId(BASS_INSTRUMENTS[sel.bassInst], semi, sel.bassOctave)
+      : noteId(MELODY_INSTRUMENTS[sel.melodyInst], semi, sel.octave);
   }
 
   // Soft-clip curve that gives the 808 bass its growl.
@@ -594,7 +603,7 @@ const Sounds = (() => {
   }
 
   return {
-    SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, BASS_KEYS, MELODY_KEYS, OCTAVES,
+    SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, PIANO_KEYS, OCTAVES,
     MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, setLevel, click, renderWav, renderBuffer, canHold, noteLen, swapInstrument,
     get ctx() { return ctx; },
   };
