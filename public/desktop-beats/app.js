@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.25.0';
+  const VERSION = '0.26.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -861,7 +861,12 @@
         const b = document.createElement('button');
         b.className = 'pad';
         b.innerHTML = `<span class="key">${key}</span><span class="nm"></span>`;
-        b.addEventListener('pointerdown', e => { e.preventDefault(); press(b, Sounds.soundForKey(key, state)); });
+        b.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          const id = Sounds.soundForKey(key, state);
+          press(b, id);
+          startPadDrag(e, id);
+        });
         for (const type of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(type, () => letGoOf(b));
         g.querySelector('.grid').appendChild(b);
         padByKey[key] = b;
@@ -1187,6 +1192,12 @@
     if (dragging) {                                                  // preview of where the drop lands
       g.globalAlpha = 0.85;
       for (const m of edit.group) if (m.li + edit.dl === li) drawHit(g, m.ev.t + edit.dt, m.ev.s, w, h, true, Sounds.noteLen(m.ev));
+    }
+    if (padDrag?.moved && padDrag.layer === layer) {                // a pad being dragged onto this lane
+      g.globalAlpha = 0.85;
+      g.fillStyle = Sounds.byId[padDrag.id].color;
+      g.fillRect(Math.round(tToX(padDrag.t, w)), 0, 1, h);
+      drawHit(g, padDrag.t, padDrag.id, w, h, true, 0);
     }
     if (!layer.on) {
       g.globalAlpha = 1;
@@ -1597,6 +1608,65 @@
     afterEdit();
   }
 
+  // ---------- drag a pad onto a track: adds that hit, no recording needed ----------
+  // Mouse or pen only: a finger swiping across the pads has to keep scrolling the page.
+  let padDrag = null;            // { id, pointer, x0, y0, moved, layer, t }
+  function startPadDrag(e, id) {
+    if (e.pointerType === 'touch' || e.button !== 0 || state.mode === 'recording') return;
+    padDrag = { id, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, layer: null, t: 0 };
+  }
+  // The track lane under a screen point, with the time there. null if the point isn't on a lane
+  // (or something like a menu is covering it).
+  function spotAt(x, y) {
+    if (!document.elementFromPoint(x, y)?.closest('#timeline')) return null;
+    const layer = state.layers.find(l => {
+      const r = l.canvas.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+    return layer ? { layer, t: timeAt(x) } : null;
+  }
+  function onPadDragMove(e) {
+    const d = padDrag;
+    if (!d || e.pointerId !== d.pointer) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_PX) return;
+      d.moved = true;
+      document.body.dataset.drag = 'copy';
+    }
+    const spot = spotAt(e.clientX, e.clientY);
+    d.layer = spot?.layer ?? null;
+    // Snap onto the grid unless ⌘ is held, like dragging a hit that's already there.
+    if (spot) d.t = clamp(e.metaKey ? roundMs(spot.t) : snapT(spot.t), 0, DURATION - 0.001);
+    const tip = $('#hitTip');
+    tip.textContent = Sounds.byId[d.id].name +
+      (d.layer ? ` → ${d.layer.name} · ${fmtMs(d.t)}` : ' · drop it on a track');
+    tip.style.setProperty('--c', Sounds.byId[d.id].color);
+    tip.style.left = `${e.clientX + 14}px`;
+    tip.style.top = `${e.clientY + 16}px`;
+    tip.hidden = false;
+    allDirty();
+  }
+  function endPadDrag(e) {
+    const d = padDrag;
+    if (!d || (e && e.pointerId !== d.pointer)) return;
+    padDrag = null;
+    if (!d.moved) return;                                  // a plain click just played the sound
+    delete document.body.dataset.drag;
+    hideTip();
+    if (e?.type === 'pointerup' && d.layer && state.layers.includes(d.layer)) addHit(d.layer, d.t, d.id);
+    allDirty();
+  }
+  function addHit(layer, t, s) {
+    const same = layer.events.find(e => e.s === s && Math.abs(e.t - t) < 0.001);
+    if (same) { selection = new Set([same]); updateEditBar(); return; }   // already there: don't stack it
+    pushUndo();
+    const ev = { t, s };
+    layer.events.push(ev);
+    range = null;
+    selection = new Set([ev]);
+    afterEdit();
+  }
+
   function copySel() {
     if (!selection.size) return false;
     const items = [...selection].map(ev => ({ ev, li: state.layers.indexOf(owner(ev)) }));
@@ -1613,11 +1683,16 @@
     afterEdit();
   }
   function cutSel() { if (copySel()) deleteSel(); }
-  // Paste at the time bar, into the armed layer (a multi-layer copy keeps its layer spacing below it).
+  // Where the mouse is, so ⌘V can paste under it.
+  let mouse = null;
+  // Paste under the mouse if it's over a track; otherwise (the menu or bar buttons, touch) at the
+  // time bar on the armed layer. A multi-layer copy keeps its layer spacing below that.
   function paste() {
     if (!clipboard?.length) return;
+    const spot = mouse && spotAt(mouse.x, mouse.y);
     pushUndo();
-    const at = snapT(now()), base = Math.max(0, state.layers.indexOf(armed()));
+    const at = snapT(spot ? spot.t : now());
+    const base = Math.max(0, state.layers.indexOf(spot ? spot.layer : armed()));
     const placed = new Set();
     for (const c of clipboard) {
       const t = Math.round((at + c.t) * 1000) / 1000;
@@ -1932,6 +2007,7 @@
       if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
       return;
     }
+    if (e.key === 'Escape' && padDrag?.moved) return endPadDrag();   // cancel the drag
     if (e.key === 'Escape' && (!$('#menu').hidden || !$('#layerMenu').hidden)) { closeMenu(); return closeLayerMenu(); }
     if (e.key === 'Escape' && $('#tutorial').classList.contains('open')) return toggleTutorial(false);
     if (e.key === '?') return toggleTutorial();
@@ -2068,6 +2144,13 @@
       pushUndo();
       setVol(layer, 100);
     });
+    window.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY };
+      onPadDragMove(e);
+    });
+    window.addEventListener('pointerup', endPadDrag);
+    window.addEventListener('pointercancel', endPadDrag);
+    document.documentElement.addEventListener('pointerleave', () => { mouse = null; });
     window.addEventListener('keyup', e => {
       if (e.key === 'Alt') setCopy(false);
       letGoOf('key:' + e.key.toLowerCase());

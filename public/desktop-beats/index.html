@@ -38,7 +38,7 @@
           </div>
           <div class="menu-sec">
             <h4>Edit</h4>
-            <button id="btnPaste">Paste at the time bar <kbd>⌘V</kbd></button>
+            <button id="btnPaste" title="⌘V pastes where your mouse is pointing on a track">Paste at the time bar <kbd>⌘V</kbd></button>
             <button id="btnSnap" title="Move the selected hits (or the whole armed track) onto the snap grid">⊞ Snap to grid</button>
             <button id="btnFit" title="Work out the tempo you played at and line your hits up with the grid (selected hits, or the armed track)">🎯 Fit to the beat</button>
             <button id="btnFill" title="Copy the looped bars across the whole beat, on every track">⟳ Fill the beat with the loop</button>
@@ -162,6 +162,7 @@
         <p class="tip">Each hit shows as a colored tick: its height tells you which sound it is. Recording
           again adds to the same track, so you can lay down the kick first and the hats on a second pass.
           Missed? <b>⌘Z</b> undoes the take. Turn on <b>Metronome</b> (☰ Menu → Settings) if you want a click while you play.</p>
+        <p class="tip">No need to record: drag a pad onto a track to drop that sound right where you let go.</p>
         <button class="show" data-show=".layer.armed .arm">Show me</button>
       </section>
 
@@ -315,8 +316,9 @@
             <kbd>,</kbd> <kbd>.</kbd> octave</li>
           <li><kbd>Enter</kbd> record · <kbd>Space</kbd> play · <kbd>Esc</kbd> stop · <kbd>Home</kbd> back to start ·
             <kbd>L</kbd> loop the selection · <kbd>K</kbd> tap tempo</li>
-          <li><kbd>⌘Z</kbd> undo · <kbd>⇧⌘Z</kbd> redo · <kbd>⌘X</kbd> <kbd>⌘C</kbd> <kbd>⌘V</kbd> cut, copy, paste ·
+          <li><kbd>⌘Z</kbd> undo · <kbd>⇧⌘Z</kbd> redo · <kbd>⌘X</kbd> <kbd>⌘C</kbd> <kbd>⌘V</kbd> cut, copy, paste (under the mouse) ·
             <kbd>Delete</kbd> remove · <kbd>⌘S</kbd> download</li>
+          <li>Drag a pad onto a track to add that sound without recording</li>
           <li>Hold a key or pad for a long note · drag the end of a note's bar to stretch it</li>
           <li>Drag a hit to move it, hold <kbd>⌥</kbd> while dropping to copy, hold <kbd>⌘</kbd> to place it off the grid</li>
           <li><kbd>⌘</kbd> + scroll, <kbd>=</kbd> <kbd>−</kbd> zoom · <kbd>0</kbd> whole beat · <kbd>?</kbd> this panel</li>
