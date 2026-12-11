@@ -1,8 +1,8 @@
-// DesktopBeats: 30-second multi-layer beat recorder.
+// DesktopBeats: 30-second multi-track beat recorder.
 'use strict';
 
 (() => {
-  const VERSION = '0.24.0';
+  const VERSION = '0.25.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -159,7 +159,7 @@
 
   function addLayer(name) {
     const id = nextId++;
-    const layer = { id, name: name || `Layer ${id}`, on: true, vol: 1, events: [], mutes: [] };
+    const layer = { id, name: name || `Track ${id}`, on: true, vol: 1, events: [], mutes: [] };
     state.layers.push(layer);
     state.armedId = id;
     return layer;
@@ -174,11 +174,11 @@
       row.dataset.id = layer.id;
       row.innerHTML = `
         <div class="head">
-          <button class="arm" title="Record into this layer">●</button>
+          <button class="arm" title="Record into this track">●</button>
           <input class="name" type="text" maxlength="24">
-          <button class="toggle ${layer.on ? 'on' : 'off'}" title="Turn this layer on/off">${layer.on ? 'ON' : 'OFF'}</button>
-          <button class="more" title="Clear, duplicate or delete this layer">⋯</button>
-          <label class="vol"><span>🔊</span><input type="range" min="0" max="150" step="5" aria-label="Layer volume"><span class="vol-val"></span></label>
+          <button class="toggle ${layer.on ? 'on' : 'off'}" title="Turn this track on/off">${layer.on ? 'ON' : 'OFF'}</button>
+          <button class="more" title="Clear, duplicate or delete this track">⋯</button>
+          <label class="vol"><span>🔊</span><input type="range" min="0" max="150" step="5" aria-label="Track volume"><span class="vol-val"></span></label>
         </div>
         <div class="lane"><canvas></canvas></div>`;
       row.querySelector('.name').value = layer.name;
@@ -231,7 +231,7 @@
   const hitsText = layer => `${layer.events.length} hit${layer.events.length === 1 ? '' : 's'}`;
 
   function updateCount(layer) {
-    layer.el.querySelector('.more').title = `${hitsText(layer)} · clear, duplicate or delete this layer`;
+    layer.el.querySelector('.more').title = `${hitsText(layer)} · clear, duplicate or delete this track`;
   }
 
   function onLayerClick(e) {
@@ -319,8 +319,8 @@
     if (kind === 'clear') {
       if (!layer.events.length) return;
       ask({
-        title: 'Clear layer?',
-        message: `Erase all ${hitsText(layer)} in "${layer.name}"? The layer itself stays. (Undo with ⌘Z.)`,
+        title: 'Clear track?',
+        message: `Erase all ${hitsText(layer)} in "${layer.name}"? The track itself stays. (Undo with ⌘Z.)`,
         ok: 'Clear', danger: true,
       }).then(yes => {
         if (!yes) return;
@@ -334,11 +334,11 @@
       duplicateLayer(layer);
     } else if (kind === 'del') {
       if (state.layers.length === 1) {
-        ask({ title: "Can't delete", message: 'You need at least one layer. Use Clear to empty it instead.', cancel: null });
+        ask({ title: "Can't delete", message: 'You need at least one track. Use Clear to empty it instead.', cancel: null });
         return;
       }
       ask({
-        title: 'Delete layer?',
+        title: 'Delete track?',
         message: layer.events.length
           ? `"${layer.name}" and its ${hitsText(layer)} will be removed. (Undo with ⌘Z.)`
           : `"${layer.name}" is empty and will be removed.`,
@@ -686,7 +686,7 @@
     const outside = state.layers.reduce((n, l) => n + l.events.filter(e => e.t < L.a || e.t >= L.b).length, 0);
     if (outside && !(await ask({
       title: 'Fill the beat with the loop?',
-      message: `Copies bars ${state.loop.a + 1}–${state.loop.b} across the whole beat on every layer. ` +
+      message: `Copies bars ${state.loop.a + 1}–${state.loop.b} across the whole beat on every track. ` +
         `The ${outside} hits outside the loop are replaced. (Undo with ⌘Z.)`,
       ok: 'Fill', danger: true,
     }))) return;
@@ -1192,7 +1192,7 @@
       g.globalAlpha = 1;
       g.fillStyle = '#8a90a2';
       g.font = '12px sans-serif';
-      g.fillText('layer OFF', 8, 16);
+      g.fillText('track OFF', 8, 16);
     }
   }
 
@@ -1719,7 +1719,7 @@
     const n = selection.size;
     const hits = `${n} hit${n === 1 ? '' : 's'}`;
     $('#selInfo').textContent = range
-      ? `${fmt(range.ta)}–${fmt(range.tb)} · ${range.ids.length} layer${range.ids.length === 1 ? '' : 's'} · ${hits}`
+      ? `${fmt(range.ta)}–${fmt(range.tb)} · ${range.ids.length} track${range.ids.length === 1 ? '' : 's'} · ${hits}`
       : n === 1 ? selectionSummary() : n ? hits : '';
     $('#selbar').classList.toggle('show', !!(n || range));
     $('#btnSnapSel').disabled = !n;
@@ -1773,7 +1773,7 @@
     const events = state.layers.filter(l => l.on && volGain(l) > 0)
       .flatMap(l => l.events.filter(e => !isMuted(l, e.t)).map(e => ({ ...e, g: volGain(l) })));
     if (!events.length) {
-      ask({ title: 'Nothing to export', message: 'There are no unmuted hits on layers that are ON.', cancel: null });
+      ask({ title: 'Nothing to export', message: 'There are no unmuted hits on tracks that are ON.', cancel: null });
       return;
     }
     const seconds = Math.min(DURATION, Math.max(...events.map(e => e.t + Sounds.noteLen(e)))) + 2;
@@ -1809,7 +1809,7 @@
         } else skipped++;
       }
       return {
-        name: String(l?.name || `Layer ${i + 1}`).slice(0, 24), on: l?.on !== false, vol: cleanVol(l?.vol ?? 1), events,
+        name: String(l?.name || `Track ${i + 1}`).slice(0, 24), on: l?.on !== false, vol: cleanVol(l?.vol ?? 1), events,
         mutes: cleanMutes(l?.mutes),                        // files from before 0.6.0 have none
       };
     });
@@ -2076,7 +2076,7 @@
     box.addEventListener('change', e => {
       if (!e.target.classList.contains('name')) return;
       const layer = state.layers.find(l => l.id === +e.target.closest('.layer').dataset.id);
-      layer.name = e.target.value.trim() || `Layer ${layer.id}`;
+      layer.name = e.target.value.trim() || `Track ${layer.id}`;
       e.target.value = layer.name;
       save();
     });

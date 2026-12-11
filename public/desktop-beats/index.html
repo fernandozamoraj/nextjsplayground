@@ -12,7 +12,7 @@
     <div class="transport">
       <button id="btnRewind" title="Back to start (Home)">⏮</button>
       <button id="btnPlay" title="Play / stop (Space)">▶ Play</button>
-      <button id="btnRec" class="rec" title="Record into the armed layer (Enter)">● Rec</button>
+      <button id="btnRec" class="rec" title="Record into the armed track (Enter)">● Rec</button>
       <button id="btnStop" title="Stop (Esc)">■ Stop</button>
       <button id="btnLoop" class="loop">⟳ Loop</button>
       <div class="clock"><span id="clock">0:00.0</span> / 0:30</div>
@@ -39,9 +39,9 @@
           <div class="menu-sec">
             <h4>Edit</h4>
             <button id="btnPaste">Paste at the time bar <kbd>⌘V</kbd></button>
-            <button id="btnSnap" title="Move the selected hits (or the whole armed layer) onto the snap grid">⊞ Snap to grid</button>
-            <button id="btnFit" title="Work out the tempo you played at and line your hits up with the grid (selected hits, or the armed layer)">🎯 Fit to the beat</button>
-            <button id="btnFill" title="Copy the looped bars across the whole beat, on every layer">⟳ Fill the beat with the loop</button>
+            <button id="btnSnap" title="Move the selected hits (or the whole armed track) onto the snap grid">⊞ Snap to grid</button>
+            <button id="btnFit" title="Work out the tempo you played at and line your hits up with the grid (selected hits, or the armed track)">🎯 Fit to the beat</button>
+            <button id="btnFill" title="Copy the looped bars across the whole beat, on every track">⟳ Fill the beat with the loop</button>
           </div>
           <div class="menu-sec">
             <h4>Settings</h4>
@@ -71,7 +71,7 @@
     <button id="btnCut" title="Cut (⌘X)">Cut</button>
     <button id="btnCopy" title="Copy (⌘C)">Copy</button>
     <button id="btnDelete" title="Delete">Delete</button>
-    <button id="btnMute" title="Silence this stretch on its layers (hits stay, just don't play)">🔇 Mute</button>
+    <button id="btnMute" title="Silence this stretch on its tracks (hits stay, just don't play)">🔇 Mute</button>
     <button id="btnUnmute" title="Make this stretch play again">🔊 Unmute</button>
     <button id="btnSnapSel" title="Move these hits onto the snap grid">⊞ Snap</button>
     <button id="btnFitSel" title="Line these hits up with the beat, from the tempo you played them at">🎯 Fit</button>
@@ -83,7 +83,7 @@
   <section class="timeline" id="timeline">
     <div class="row ruler-row">
       <div class="head">
-        <button id="btnAddLayer" title="Add a layer">+ Layer</button>
+        <button id="btnAddLayer" title="Add a track">+ Track</button>
         <span class="zoom" title="Zoom: ⌘ + scroll or pinch over the lanes, or = / − / 0">
           <button id="btnZoomOut" title="Zoom out (−)">−</button>
           <button id="btnZoomAll" title="Show the whole beat (0)"><span id="zoomLabel">1×</span></button>
@@ -101,24 +101,24 @@
 
   <section class="pads" id="pads"></section>
 
-  <!-- Per-layer menu (the ⋯ button on a layer): one shared popup, placed next to the button. -->
+  <!-- Per-layer menu (the ⋯ button on a track): one shared popup, placed next to the button. -->
   <div class="pop-menu" id="layerMenu" hidden>
     <div class="pop-title" id="layerMenuTitle"></div>
     <div class="pop-inst" id="layerInst">
-      <label data-group="Melody">Melody <select data-group="Melody" title="Play this layer's melody notes on another instrument"></select></label>
-      <label data-group="Bass">Bass <select data-group="Bass" title="Play this layer's bass notes on another bass sound"></select></label>
+      <label data-group="Melody">Melody <select data-group="Melody" title="Play this track's melody notes on another instrument"></select></label>
+      <label data-group="Bass">Bass <select data-group="Bass" title="Play this track's bass notes on another bass sound"></select></label>
       <div class="pop-note" id="layerInstNone">Drums only: no melody or bass notes to change.</div>
     </div>
     <button data-layer-act="clear">Clear hits</button>
     <button data-layer-act="dup">⧉ Duplicate</button>
-    <button data-layer-act="del" class="danger">✕ Delete layer</button>
+    <button data-layer-act="del" class="danger">✕ Delete track</button>
   </div>
 
   <!-- Floating mini player: shows up when the top Play/Rec buttons scroll out of view. -->
   <div class="mini-transport" id="miniBar" role="toolbar" aria-label="Transport">
     <button data-mini="rewind" title="Back to start (Home)">⏮</button>
     <button data-mini="play" class="mini-play" title="Play / stop (Space)">▶ Play</button>
-    <button data-mini="rec" class="mini-rec" title="Record into the armed layer (Enter)">● Rec</button>
+    <button data-mini="rec" class="mini-rec" title="Record into the armed track (Enter)">● Rec</button>
     <button data-mini="loop" class="mini-loop" title="Loop the selected bars (L)">⟳</button>
     <span class="mini-clock" id="miniClock">0:00.0</span>
     <button data-mini="top" title="Back to the top">↑</button>
@@ -143,7 +143,7 @@
         <h3><span class="n">1</span>Start a new beat</h3>
         <p>Open <b>☰ Menu</b> (top right) and choose <b>✚ New beat</b>. If there are hits on the timeline it
           asks first, and <b>⌘Z</b> brings the old beat back.</p>
-        <p>You get one empty layer called <b>Drums</b>, armed for recording (its <b>●</b> is red), at 120 BPM.</p>
+        <p>You get one empty track called <b>Drums</b>, armed for recording (its <b>●</b> is red), at 120 BPM.</p>
         <p class="tip">Want to keep what's there now? Do step 5 first and download it.</p>
         <p class="tip">In <b>☰ Menu → Settings</b>, leave <b>Snap</b> on 1/16 and <b>Count-in</b> ticked. Snap keeps your hits on the beat,
           and the count-in gives you four clicks to get ready.</p>
@@ -151,24 +151,24 @@
       </section>
 
       <section class="step">
-        <h3><span class="n">2</span>Add a layer with drums</h3>
+        <h3><span class="n">2</span>Add a track with drums</h3>
         <ol>
-          <li>Make sure the <b>Drums</b> layer is armed (red <b>●</b>). Click a layer's <b>●</b> or its lane to arm it.</li>
+          <li>Make sure the <b>Drums</b> track is armed (red <b>●</b>). Click a track's <b>●</b> or its lane to arm it.</li>
           <li>Press <b>Enter</b> (or <b>● Rec</b>). After four count-in clicks the time bar turns red and moves.</li>
           <li>Play: <kbd>A</kbd> kick · <kbd>S</kbd> snare · <kbd>D</kbd> clap · <kbd>F</kbd> closed hat ·
             <kbd>G</kbd> open hat · <kbd>H</kbd> tom. A simple start: kick on 1 and 3, snare on 2 and 4.</li>
           <li>Press <b>Enter</b> or <b>Esc</b> to stop.</li>
         </ol>
         <p class="tip">Each hit shows as a colored tick: its height tells you which sound it is. Recording
-          again adds to the same layer, so you can lay down the kick first and the hats on a second pass.
+          again adds to the same track, so you can lay down the kick first and the hats on a second pass.
           Missed? <b>⌘Z</b> undoes the take. Turn on <b>Metronome</b> (☰ Menu → Settings) if you want a click while you play.</p>
         <button class="show" data-show=".layer.armed .arm">Show me</button>
       </section>
 
       <section class="step">
-        <h3><span class="n">3</span>Add a layer with keys</h3>
+        <h3><span class="n">3</span>Add a track with keys</h3>
         <ol>
-          <li>Press <b>+ Layer</b> (above the layer names). The new layer appears at the bottom, already armed.</li>
+          <li>Press <b>+ Track</b> (above the track names). The new track appears at the bottom, already armed.</li>
           <li>Click its name and type <b>Keys</b>, then press <b>Enter</b>.</li>
           <li>Press <kbd>1</kbd> for Piano. The melody row <kbd>Q</kbd>–<kbd>I</kbd> plays C to C, and the
             bass row <kbd>Z</kbd>–<kbd>M</kbd> plays the low notes.</li>
@@ -181,9 +181,9 @@
       </section>
 
       <section class="step">
-        <h3><span class="n">4</span>Add a melody layer</h3>
+        <h3><span class="n">4</span>Add a melody track</h3>
         <ol>
-          <li><b>+ Layer</b> again and name it <b>Melody</b>.</li>
+          <li><b>+ Track</b> again and name it <b>Melody</b>.</li>
           <li>Pick an instrument from the <b>Melody</b> dropdown above the melody pads. From the keyboard,
             <b>Tab</b> steps through them, or press a number:
             <kbd>1</kbd> Piano · <kbd>2</kbd> Synth Lead · <kbd>3</kbd> Accordion · <kbd>4</kbd> Organ ·
@@ -196,17 +196,17 @@
           the <b>end of its bar</b> left or right (it snaps to the grid; hold <kbd>⌘</kbd> for free). With
           several notes selected, they all stretch together.</p>
         <p class="tip">Each note keeps the instrument it was played with, so switching instruments later
-          doesn't change what you already recorded. To change it afterwards, open the layer's <b>⋯</b> menu
+          doesn't change what you already recorded. To change it afterwards, open the track's <b>⋯</b> menu
           and pick another <b>Melody</b> or <b>Bass</b> sound: every note stays, just on the new instrument.
           With notes selected, the <b>🎹 Instrument…</b> dropdown in the selection bar changes only those.</p>
         <button class="show" data-show="#pads [data-inst=melody]">Show me</button>
 
         <div class="sub">
-          <h4><span class="n">4.1</span>Silence a layer</h4>
-          <p>Click the layer's green <b>ON</b> button. It turns to <b>OFF</b> and the layer goes quiet. Its
-            hits stay put. Click again to bring it back. It works while playing, and OFF layers are left
+          <h4><span class="n">4.1</span>Silence a track</h4>
+          <p>Click the track's green <b>ON</b> button. It turns to <b>OFF</b> and the track goes quiet. Its
+            hits stay put. Click again to bring it back. It works while playing, and OFF tracks are left
             out of the WAV export.</p>
-          <p class="tip">Want it quieter rather than off? Drag the <b>🔊 slider</b> under the layer's buttons
+          <p class="tip">Want it quieter rather than off? Drag the <b>🔊 slider</b> under the track's buttons
             (0–150%). It changes while the beat plays, so set the mix while you listen. Double-click it for 100%.</p>
           <button class="show" data-show=".layer.armed .toggle">Show me</button>
         </div>
@@ -225,9 +225,9 @@
         </div>
 
         <div class="sub">
-          <h4><span class="n">4.3</span>Play a layer</h4>
-          <p>Press <b>Space</b> (or <b>▶ Play</b>). Every layer that is <b>ON</b> plays from the time bar.
-            To hear <b>one layer on its own</b>, turn the others OFF and press Space.</p>
+          <h4><span class="n">4.3</span>Play a track</h4>
+          <p>Press <b>Space</b> (or <b>▶ Play</b>). Every track that is <b>ON</b> plays from the time bar.
+            To hear <b>one track on its own</b>, turn the others OFF and press Space.</p>
           <p class="tip">Click or drag the ruler (or grab the time bar) to jump around. <b>Home</b> goes back
             to the start. Point at any hit to see which sound and key it is.</p>
           <p class="tip">Scrolled down to the pads? The <b>mini player</b> at the bottom of the screen has
@@ -238,8 +238,8 @@
         </div>
 
         <div class="sub">
-          <h4><span class="n">4.4</span>Duplicate a layer</h4>
-          <p>Click a layer's <b>⋯</b> button and choose <b>⧉ Duplicate</b>. A copy, with all its hits and muted segments, appears right below
+          <h4><span class="n">4.4</span>Duplicate a track</h4>
+          <p>Click a track's <b>⋯</b> button and choose <b>⧉ Duplicate</b>. A copy, with all its hits and muted segments, appears right below
             it and is armed. Use it to try a variation without risking the original: mute the original,
             then edit or record over the copy.</p>
           <p class="tip">Try it with a different sound: duplicate, then pick another instrument in the copy's
@@ -251,7 +251,7 @@
       <section class="step">
         <h3><span class="n">⟳</span>Loop a few bars</h3>
         <p>Drag across a couple of bars in any lane and press <b>L</b> (or <b>⟳ Loop</b>). Those bars repeat
-          until you stop. Press <b>Enter</b> to record while it loops: every pass adds to the armed layer, so you
+          until you stop. Press <b>Enter</b> to record while it loops: every pass adds to the armed track, so you
           can build a beat a part at a time. <b>⌘Z</b> takes back the last pass.</p>
         <p class="tip">Drag the orange edges on the ruler to make the loop longer or shorter. When it sounds
           right, <b>☰ Menu → Fill the beat with the loop</b> copies it across all 30 seconds so the WAV export has it all.</p>
@@ -269,7 +269,7 @@
             the selection bar for selected hits). The app works out the tempo you played at, lines every hit
             up with the grid from your first hit, and loops the bars you played.</li>
         </ul>
-        <p class="tip">If the beat has nothing else in it yet, Fit sets the BPM to your tempo. If other layers are
+        <p class="tip">If the beat has nothing else in it yet, Fit sets the BPM to your tempo. If other tracks are
           already recorded, it keeps their BPM and fits your playing to it instead. <b>⌘Z</b> undoes it.</p>
         <button class="show" data-show="#btnTap">Show me Tap</button>
         <button class="show" data-show="#btnFit">Show me Fit</button>
@@ -278,9 +278,9 @@
       <section class="step">
         <h3><span class="n">5</span>Save and export your beat</h3>
         <p>Both are in <b>☰ Menu</b>. <b>⬇ Download beat</b> (<b>⌘S</b>) saves a <code>beat-…json</code> file with everything:
-          layers, hits, instruments, muted segments and BPM. <b>This is the file you reopen to keep working.</b></p>
+          tracks, hits, instruments, muted segments and BPM. <b>This is the file you reopen to keep working.</b></p>
         <p><b>🎵 Export WAV</b> saves the sound of your beat as a <code>.wav</code> audio file. It plays the
-          layers that are ON and leaves muted segments out. Use it to listen in a music player, drop it into
+          tracks that are ON and leaves muted segments out. Use it to listen in a music player, drop it into
           a video, or send it to a friend.</p>
         <p class="tip">The app also autosaves in this browser, but only here. Download the .json to keep it safe.</p>
         <button class="show" data-show="#btnDownload">Show me</button>
@@ -290,14 +290,14 @@
       <section class="step">
         <h3><span class="n">6</span>Upload your beat</h3>
         <p>Choose <b>☰ Menu → ⬆ Upload beat</b> and pick a <code>.json</code> beat file. It asks before replacing what's on
-          the timeline, and <b>⌘Z</b> undoes it. Everything comes back ready to edit: layers, instruments
+          the timeline, and <b>⌘Z</b> undoes it. Everything comes back ready to edit: tracks, instruments
           and muted segments.</p>
         <button class="show" data-show="#btnUpload">Show me</button>
       </section>
 
       <section class="step">
         <h3><span class="n">7</span>What about a WAV?</h3>
-        <p>A WAV is just the <b>sound</b> of your beat. It has no hits, layers or instruments in it, so
+        <p>A WAV is just the <b>sound</b> of your beat. It has no hits, tracks or instruments in it, so
           DesktopBeats can't open it to edit. <b>Upload beat</b> only takes the .json file.</p>
         <ul>
           <li>Keep the <b>.json</b> and the <b>.wav</b> together with the same name, such as
