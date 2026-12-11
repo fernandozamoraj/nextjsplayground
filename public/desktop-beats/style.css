@@ -205,9 +205,13 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; }
 .pad-head .octave { display: flex; align-items: center; gap: 4px; }
 .pad-head .octave button { padding: 0 8px; line-height: 20px; color: var(--dim); }
 .pad-head .oct { font-size: 12px; min-width: 40px; text-align: center; }
-/* the bass and melody keyboard: each key spans two of 16 columns, black keys offset by one */
-.piano { display: grid; grid-template-columns: repeat(16, 33px); gap: 6px 4px; }
-.piano .pad { width: auto; min-width: 0; padding: 6px 5px; }
+/* the bass and melody keyboard: 17 white keys, each spanning two of 34 columns, black keys offset by
+   one. On a narrow screen it scrolls sideways rather than squashing the keys. */
+.group:has(.piano) { width: 100%; max-width: 1040px; min-width: 0; }
+.piano { display: grid; grid-template-columns: repeat(34, minmax(17px, 1fr)); gap: 6px 2px; overflow-x: auto; padding: 3px; }
+.piano .pad { width: auto; min-width: 0; padding: 6px 3px; border-left-width: 3px; overflow: hidden; }
+.piano .pad .key { font-size: 15px; }
+.piano .pad .nm { font-size: 10px; }
 .piano .pad.black { background: #07080b; }
 .piano .pad.black.hit { background: var(--c); }
 .inst-select { text-transform: none; letter-spacing: 0; font-size: 12px; padding: 2px 4px; }
@@ -320,9 +324,7 @@ button { touch-action: manipulation; }                 /* no double-tap page zoo
   .group { width: 100%; padding: 8px; }
   .group .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .pad { width: auto; height: 60px; }
-  .piano { grid-template-columns: repeat(16, 1fr); gap: 6px 2px; }
-  .piano .pad { padding: 4px 2px; border-left-width: 3px; }
-  .piano .pad .nm { font-size: 10px; }
+  .piano .pad { padding: 4px 2px; }
 }
 
 /* ---------- floating mini player ---------- */

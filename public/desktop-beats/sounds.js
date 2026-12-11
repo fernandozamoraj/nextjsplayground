@@ -5,17 +5,19 @@
 'use strict';
 
 const Sounds = (() => {
-  const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B', 'C'];
+  const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B', 'C'];
   const DRUM_KEYS = ['a', 's', 'd', 'f', 'g', 'h'];
-  // Bass and melody are played like a piano: one key per semitone from C up to the next C. The
-  // home row is the white keys, the row above it the black keys.
-  const PIANO_KEYS = ['a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j', 'k'];
+  // Bass and melody are played like a piano, one key per semitone, low to high: Z to M is the first
+  // octave (black keys on the row above, S D G H J), Q to P carries on upward (black keys on the
+  // number row). 29 notes, C up to the E two octaves higher.
+  const PIANO_KEYS = [...'zsxdcvgbhnjm', ...'q2w3er5t6y7ui9o0p'];
   // The semitones of C natural minor, then the high C. Their ids end in the scale step (bass0…bass7),
   // as in beats saved before there were 12 notes; the notes in between end in x + semitone (bassx4).
   const SCALE = [0, 2, 3, 5, 7, 8, 10, 12];
   // Where each semitone sits in a lane, in scale steps (the in-between notes sit halfway).
   const STEP = [0, 0.5, 1, 2, 2.5, 3, 3.5, 4, 5, 5.5, 6, 6.5, 7];
   const OCTAVES = [-1, 0, 1];                       // bass and melody octave shift (, and . keys)
+  const BASE = { Bass: 36, Melody: 60 };            // MIDI number of the Z key at octave shift 0
 
   // Instrument banks. Bass and melody each play one instrument at a time, picked from the dropdown
   // (or Tab / Shift+Tab). `voice` is the synth recipe in makeEngine. The first entry
@@ -53,20 +55,22 @@ const Sounds = (() => {
   };
 
   // group, instruments, MIDI number and octave number of its low C, first lane slot, color lightness
-  for (const [group, bank, low, lowOct, slot, light] of [
-    ['Bass', BASS_INSTRUMENTS, 36, 2, 6, 58],
-    ['Melody', MELODY_INSTRUMENTS, 60, 4, 13, 55],
+  for (const [group, bank, lowOct, slot, light] of [
+    ['Bass', BASS_INSTRUMENTS, 2, 6, 58],
+    ['Melody', MELODY_INSTRUMENTS, 4, 13, 55],
   ]) {
     for (const inst of bank) {
-      for (const oct of OCTAVES) {
-        PIANO_KEYS.forEach((key, semi) => {
-          const step = STEP[semi], short = `${NOTE_NAMES[semi]}${lowOct + oct + (semi === 12 ? 1 : 0)}`;
+      // The upper keys reach two octaves above the shift. Semitone 12 (the next C) has its own id
+      // because older beats use it.
+      for (const oct of [-1, 0, 1, 2, 3]) {
+        STEP.forEach((step, semi) => {
+          const short = `${NOTE_NAMES[semi]}${lowOct + oct + (semi === 12 ? 1 : 0)}`;
           SOUNDS.push({
-            id: noteId(inst, semi, oct), name: `${inst.name} ${short}`, short, key, group,
-            inst: inst.id, type: inst.voice, midi: low + semi + 12 * oct,
+            id: noteId(inst, semi, oct), name: `${inst.name} ${short}`, short, group,
+            inst: inst.id, type: inst.voice, midi: BASE[group] + semi + 12 * oct,
             // The bass's high C is squeezed in just above the first melody slot.
             index: slot + (group === 'Bass' ? Math.min(step, 6.8) : step),
-            color: `hsl(${inst.hue + step * (group === 'Bass' ? 6 : 5)} ${inst.sat}% ${light + step * 2 + oct * 9}%)`,
+            color: `hsl(${inst.hue + step * (group === 'Bass' ? 6 : 5)} ${inst.sat}% ${Math.min(light + step * 2 + oct * 9, 85)}%)`,
           });
         });
       }
@@ -111,9 +115,16 @@ const Sounds = (() => {
     }
     const semi = PIANO_KEYS.indexOf(key);
     if (semi < 0) return null;
-    return sel.tab === 'bass'
-      ? noteId(BASS_INSTRUMENTS[sel.bassInst], semi, sel.bassOctave)
-      : noteId(MELODY_INSTRUMENTS[sel.melodyInst], semi, sel.octave);
+    const bass = sel.tab === 'bass';
+    const inst = bass ? BASS_INSTRUMENTS[sel.bassInst] : MELODY_INSTRUMENTS[sel.melodyInst];
+    return noteId(inst, semi % 12, (bass ? sel.bassOctave : sel.octave) + Math.floor(semi / 12));
+  }
+
+  // The keyboard key that plays this sound's pitch at the current octave (undefined if out of reach).
+  function keyFor(id, sel) {
+    const s = byId[id];
+    if (!s || s.group === 'Drums') return s?.key;
+    return PIANO_KEYS[s.midi - BASE[s.group] - 12 * (s.group === 'Bass' ? sel.bassOctave : sel.octave)];
   }
 
   // Soft-clip curve that gives the 808 bass its growl.
@@ -603,7 +614,7 @@ const Sounds = (() => {
   }
 
   return {
-    SOUNDS, SLOTS, byId, soundForKey, DRUM_KEYS, PIANO_KEYS, OCTAVES,
+    SOUNDS, SLOTS, byId, soundForKey, keyFor, DRUM_KEYS, PIANO_KEYS, OCTAVES,
     MELODY_INSTRUMENTS, BASS_INSTRUMENTS, init, play, hold, setLevel, click, renderWav, renderBuffer, canHold, noteLen, swapInstrument,
     get ctx() { return ctx; },
   };

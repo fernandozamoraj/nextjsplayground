@@ -2,7 +2,7 @@
 'use strict';
 
 (() => {
-  const VERSION = '0.27.0';
+  const VERSION = '0.28.0';
   const DURATION = 30;                 // seconds on the timeline
   const LOOKAHEAD = 0.12;              // seconds of audio scheduled ahead
   const STORE_KEY = 'desktopBeats.v1';
@@ -858,7 +858,7 @@
   // The pad on screen that plays this sound's note (none if it belongs to another tab).
   const padFor = id => {
     const s = Sounds.byId[id];
-    return s && s.group.toLowerCase() === state.tab ? padByKey[s.key] : undefined;
+    return s && s.group.toLowerCase() === state.tab ? padByKey[Sounds.keyFor(id, state)] : undefined;
   };
   function renderPads() {
     const box = $('#pads'), drums = state.tab === 'drums';
@@ -868,8 +868,8 @@
       `<select class="inst-select" data-inst="${which}" title="${label}" aria-label="${label}">` +
       list.map((inst, i) => `<option value="${i}">${inst.name}</option>`).join('') + '</select>';
     box.innerHTML = '<div class="group"><div class="pad-head"><div class="tabs" role="tablist">' +
-      TABS.map((t, i) => `<button role="tab" data-tab="${t}" aria-selected="${t === state.tab}" ` +
-        `title="Show the ${t} pads (${i + 1})">${t[0].toUpperCase() + t.slice(1)}</button>`).join('') + '</div>' +
+      TABS.map(t => `<button role="tab" data-tab="${t}" aria-selected="${t === state.tab}" ` +
+        `title="Show the ${t} pads (1 switches tabs)">${t[0].toUpperCase() + t.slice(1)}</button>`).join('') + '</div>' +
       (drums ? '' :
         (state.tab === 'bass' ? pick('bass', Sounds.BASS_INSTRUMENTS, 'Bass sound (Tab)')
           : pick('melody', Sounds.MELODY_INSTRUMENTS, 'Melody instrument (Tab)')) +
@@ -883,7 +883,7 @@
       b.className = 'pad';
       b.innerHTML = `<span class="key">${key}</span><span class="nm"></span>`;
       if (!drums) {                                        // a black key sits between two white ones
-        const black = Sounds.byId[Sounds.soundForKey(key, state)].short.length > 2;
+        const black = /[♯♭]/.test(Sounds.byId[Sounds.soundForKey(key, state)].short);
         b.classList.add(black ? 'black' : 'white');
         b.style.gridColumn = `${black ? white * 2 : white++ * 2 + 1} / span 2`;
         b.style.gridRow = black ? 1 : 2;
@@ -1326,7 +1326,7 @@
   const describeHit = (ev, layer) =>
     `${Sounds.byId[ev.s].name} · ${fmtMs(ev.t)}` +
     (Sounds.canHold(ev.s) ? ` · ${Sounds.noteLen(ev).toFixed(2)} s` : '') +
-    ` · key ${Sounds.byId[ev.s].key.toUpperCase()}` +
+    (Sounds.keyFor(ev.s, state) ? ` · key ${Sounds.keyFor(ev.s, state).toUpperCase()}` : '') +
     (layer && isMuted(layer, ev.t) ? ' · muted' : '');
 
   let hoverId = null;
@@ -2057,11 +2057,11 @@
     if (key === 'home') return seek(0);
     if (key === '=' || key === '+') return zoomBy(0.5);
     if (key === '-' || key === '_') return zoomBy(2);
-    if (key === '0') return zoomAll();
+    if (key === '0' && state.tab === 'drums') return zoomAll();          // else 0 is a note
     if (key === 'l') return toggleLoop();
-    if (key === 'k' && state.tab === 'drums') { if (!e.repeat) tapTempo(); return; }   // else K is a note
+    if (key === 'k') { if (!e.repeat) tapTempo(); return; }
     if (key === 'tab') { e.preventDefault(); return state.tab !== 'drums' && cycleInst(state.tab, e.shiftKey ? -1 : 1); }
-    if (/^[1-3]$/.test(key)) return setTab(TABS[+key - 1]);
+    if (key === '1') return setTab(TABS[(TABS.indexOf(state.tab) + 1) % TABS.length]);
     if (key === ',' || key === '<') return shiftOctave(-1);
     if (key === '.' || key === '>') return shiftOctave(1);
     const id = Sounds.soundForKey(key, state);
