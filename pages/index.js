@@ -21,6 +21,7 @@ const TILES = [
   { href: '/shooter',                 label: 'Shooter Game',        desc: 'Hunt down targets in a 3D arena, dodge tracking orbs',   bg: '#b03030', img: '/images/shooter-game.png' },
   { href: '/chongie',                 label: 'Chongie (SNES)',      desc: 'Play the demo of my homebrew Super Nintendo game',        bg: '#2e8b57', img: '/images/chongie.png' },
   { href: '/desktopBeats',            label: 'DesktopBeats',        desc: 'Make a beat on your keyboard: drums, bass, melody, loops', bg: '#6b3fa0', img: '/images/desktop-beats.png' },
+  { href: '/flashCards',              label: 'Flash Cards',         desc: 'Fruits and shapes with flip cards and spoken words',      bg: '#c2416b', img: '/images/flash-cards.png' },
   { href: 'https://fernandozamoraj.github.io/picorico/', label: 'Pico Rico Games', desc: 'Check out my Pico games', bg: '#1a5c2e', img: '/images/pico-games.png', external: true },
 ]
 

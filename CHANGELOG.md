@@ -1,5 +1,9 @@
 # Changelog
 
+## Flash Cards page 1.0.0 — 2026-12-26
+- New `/flashCards` page and home tile. App v1.0.0 in `public/flash-cards/`: 12 fruits, 10 shapes,
+  previous/next, flip, spoken word.
+
 ## DesktopBeats page 1.11.0 — 2026-12-05
 - `public/desktop-beats/` updated to app v0.24.0: Ramonayba gets a full accordion melody that leads the mix.
 

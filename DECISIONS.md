@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-26 — Flash Cards: static app in an iframe
+- Same pattern as DesktopBeats: `public/flash-cards/index.html` shown by `pages/flashCards.js`.
+  The source lives in this repo. Emoji, inline SVG and browser speech mean no asset files.
+
 ## 2026-12-05 — DesktopBeats: plain static app in an iframe, source kept in fzcode
 - **Context:** DesktopBeats is a vanilla HTML/JS/Web Audio app (no build) that lives in
   `fzcode/src/desktop-beats` with its own versions and docs.

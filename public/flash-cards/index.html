@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash Cards</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+    font-family: system-ui, sans-serif; background: #fff6e0; color: #2b2b3a;
+  }
+  h1 { margin: 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button {
+    font: inherit; font-size: 1.05rem; padding: 10px 20px; cursor: pointer;
+    border: 2px solid #2b2b3a; border-radius: 999px; background: #fff; color: inherit;
+  }
+  button:hover { background: #ffe9a8; }
+  button[aria-pressed="true"] { background: #2b2b3a; color: #fff; }
+  #card {
+    width: min(340px, 90vw); height: 340px; padding: 0; border: 0; border-radius: 24px;
+    background: none; perspective: 1000px;
+  }
+  #card:hover { background: none; }
+  .inner {
+    display: block; position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d; transition: transform .45s;
+  }
+  #card.flipped .inner { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border: 3px solid #2b2b3a; border-radius: 24px; background: #fff;
+  }
+  .back { transform: rotateY(180deg); background: #dff3ff; font-size: 3.2rem; font-weight: 700; }
+  .emoji { font-size: 10rem; line-height: 1; }
+  .front svg { width: 200px; height: 200px; }
+  #count, footer { font-size: .9rem; opacity: .7; }
+  #note { min-height: 1.2em; color: #a33; margin: 0; }
+</style>
+</head>
+<body>
+  <h1>Flash Cards</h1>
+
+  <div class="row">
+    <button data-deck="fruits" aria-pressed="true">Fruits</button>
+    <button data-deck="shapes" aria-pressed="false">Shapes</button>
+  </div>
+
+  <button id="card">
+    <span class="inner">
+      <span class="face front" id="front"></span>
+      <span class="face back" id="back"></span>
+    </span>
+  </button>
+  <div id="count"></div>
+
+  <div class="row">
+    <button id="prev">◀ Previous</button>
+    <button id="flip">Flip</button>
+    <button id="sound">🔊 Sound</button>
+    <button id="next">Next ▶</button>
+  </div>
+  <p id="note" role="status"></p>
+  <footer>Keys: ← → move · Space flip · S sound · v1.0.0</footer>
+
+<script>
+const shape = (body, color) =>
+  `<svg viewBox="0 0 100 100" fill="${color}" stroke="#2b2b3a" stroke-width="2" aria-hidden="true">${body}</svg>`;
+const emoji = e => `<span class="emoji" aria-hidden="true">${e}</span>`;
+
+const decks = {
+  fruits: [
+    ['Apple', emoji('🍎')], ['Banana', emoji('🍌')], ['Orange', emoji('🍊')],
+    ['Grapes', emoji('🍇')], ['Strawberry', emoji('🍓')], ['Watermelon', emoji('🍉')],
+    ['Pineapple', emoji('🍍')], ['Mango', emoji('🥭')], ['Cherry', emoji('🍒')],
+    ['Pear', emoji('🍐')], ['Peach', emoji('🍑')], ['Lemon', emoji('🍋')]
+  ],
+  shapes: [
+    ['Circle',    shape('<circle cx="50" cy="50" r="45"/>', '#ff6b6b')],
+    ['Square',    shape('<rect x="10" y="10" width="80" height="80"/>', '#4dabf7')],
+    ['Triangle',  shape('<polygon points="50,8 95,88 5,88"/>', '#51cf66')],
+    ['Rectangle', shape('<rect x="4" y="25" width="92" height="50"/>', '#ffa94d')],
+    ['Oval',      shape('<ellipse cx="50" cy="50" rx="46" ry="30"/>', '#cc5de8')],
+    ['Star',      shape('<polygon points="50,5 61,38 96,38 68,59 79,93 50,72 21,93 32,59 4,38 39,38"/>', '#ffd43b')],
+    ['Heart',     shape('<path d="M50 90C20 68 5 52 5 32C5 18 16 9 29 9C38 9 46 14 50 23C54 14 62 9 71 9C84 9 95 18 95 32C95 52 80 68 50 90Z"/>', '#f06595')],
+    ['Diamond',   shape('<polygon points="50,4 86,50 50,96 14,50"/>', '#22b8cf')],
+    ['Pentagon',  shape('<polygon points="50,5 95,38 78,91 22,91 5,38"/>', '#94d82d')],
+    ['Hexagon',   shape('<polygon points="27,10 73,10 96,50 73,90 27,90 4,50"/>', '#748ffc')]
+  ]
+};
+
+const $ = id => document.getElementById(id);
+const card = $('card');
+let deck = 'fruits', i = 0;
+
+function show() {
+  const [word, picture] = decks[deck][i];
+  // Reset to the picture side without animating, so the next word is not glimpsed.
+  const inner = card.querySelector('.inner');
+  inner.style.transition = 'none';
+  card.classList.remove('flipped');
+  $('front').innerHTML = picture;
+  $('back').textContent = word;
+  inner.offsetHeight; // apply the change before transitions come back
+  inner.style.transition = '';
+  $('count').textContent = `${i + 1} of ${decks[deck].length}`;
+  label();
+}
+
+// Screen readers get the word only once the card is flipped.
+function label() {
+  card.setAttribute('aria-label', card.classList.contains('flipped')
+    ? decks[deck][i][0] : 'Picture card. Press to flip.');
+}
+
+function flip() { card.classList.toggle('flipped'); label(); }
+
+function move(step) {
+  const n = decks[deck].length;
+  i = (i + step + n) % n;
+  window.speechSynthesis?.cancel();
+  show();
+}
+
+function speak() {
+  if (!('speechSynthesis' in window)) {
+    $('note').textContent = 'This browser cannot speak words.';
+    return;
+  }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(decks[deck][i][0]);
+  u.lang = 'en-US';
+  u.rate = 0.85;
+  u.onstart = () => $('note').textContent = '';
+  u.onerror = e => {
+    if (e.error !== 'canceled' && e.error !== 'interrupted')
+      $('note').textContent = `Could not play sound (${e.error}).`;
+  };
+  speechSynthesis.speak(u);
+}
+
+card.onclick = flip;
+$('flip').onclick = flip;
+$('sound').onclick = speak;
+$('prev').onclick = () => move(-1);
+$('next').onclick = () => move(1);
+
+document.querySelectorAll('[data-deck]').forEach(b => b.onclick = () => {
+  deck = b.dataset.deck;
+  i = 0;
+  document.querySelectorAll('[data-deck]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  window.speechSynthesis?.cancel();
+  show();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'ArrowLeft') move(-1);
+  else if (e.key === 'ArrowRight') move(1);
+  else if (e.key === 's' || e.key === 'S') speak();
+  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); flip(); }
+});
+
+show();
+</script>
+</body>
+</html>
