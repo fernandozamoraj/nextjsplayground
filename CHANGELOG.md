@@ -1,5 +1,11 @@
 # Changelog
 
+## Shooter page 1.0.1 — 2026-12-26
+- Fixed: the first shot froze the game (no movement or effects, shots still audible) because
+  `_drawMuzzleFlash` was missing. Restored it.
+- Fixed: the render loop now passes the frame time, so reload, grenades, orbs and spinning bottles work.
+- Version shown in the Controls box.
+
 ## Flash Cards page 1.0.0 — 2026-12-26
 - New `/flashCards` page and home tile. App v1.0.0 in `public/flash-cards/`: 12 fruits, 10 shapes,
   previous/next, flip, spoken word.

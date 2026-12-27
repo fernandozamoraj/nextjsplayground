@@ -89,8 +89,8 @@ const ShooterPage = () => {
         const prevOnBeforeRender = world._onBeforeRender;
         let lastOnLadder = false;
         let lastGamepad  = false;
-        world._onBeforeRender = () => {
-            if (prevOnBeforeRender) prevOnBeforeRender();
+        world._onBeforeRender = (delta) => {
+            if (prevOnBeforeRender) prevOnBeforeRender(delta);
             const cur = controller.onLadder;
             if (cur !== lastOnLadder) {
                 lastOnLadder = cur;
@@ -135,7 +135,7 @@ const ShooterPage = () => {
             {!showVirtual && <h1 style={{ color: '#ccc', textAlign: 'center', marginBottom: '8px' }}>Shooter Game</h1>}
 
             {!showVirtual && <div style={{ maxWidth: '700px', margin: '0 auto 14px', background: '#1a0000', border: '2px solid #cc0000', borderRadius: '8px', padding: '10px 20px' }}>
-                <p style={{ color: '#ff4444', fontWeight: 'bold', margin: '0 0 4px', fontSize: '15px', textAlign: 'center' }}>Controls</p>
+                <p style={{ color: '#ff4444', fontWeight: 'bold', margin: '0 0 4px', fontSize: '15px', textAlign: 'center' }}>Controls <span style={{ color: '#aa6666', fontWeight: 'normal', fontSize: '12px' }}>v1.0.1</span></p>
                 <ul style={{ color: '#ff6666', fontWeight: 'bold', margin: 0, paddingLeft: '20px', fontSize: '13px', lineHeight: '1.8' }}>
                     <li><span style={{ color: '#ff4444' }}>Click canvas</span> to lock mouse and enter the world</li>
                     <li><span style={{ color: '#ff4444' }}>Aim</span> with the mouse — <span style={{ color: '#ff4444' }}>click</span> to shoot a target in your crosshair</li>

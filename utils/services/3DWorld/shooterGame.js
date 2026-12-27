@@ -1506,6 +1506,49 @@ _isValidMesh(mesh) {
 
 C
 
+    _drawMuzzleFlash(ctx) {
+        const tipX = this._canvas.width / 2 + 20;
+        const tipY = this._canvas.height / 2 + 80;
+        const alpha = this._flashTime / this._flashTotal; // fade out as time runs down
+
+        // Outer glow bloom
+        const bloom = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 38);
+        bloom.addColorStop(0,   `rgba(255,240,160,${alpha * 0.9})`);
+        bloom.addColorStop(0.3, `rgba(255,160,40,${alpha * 0.6})`);
+        bloom.addColorStop(1,   'rgba(255,80,0,0)');
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 38, 0, Math.PI * 2);
+        ctx.fillStyle = bloom;
+        ctx.fill();
+
+        // Bright core
+        const core = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 12);
+        core.addColorStop(0,   `rgba(255,255,220,${alpha})`);
+        core.addColorStop(0.5, `rgba(255,220,80,${alpha * 0.8})`);
+        core.addColorStop(1,   'rgba(255,120,0,0)');
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 12, 0, Math.PI * 2);
+        ctx.fillStyle = core;
+        ctx.fill();
+
+        // 4 spiky rays
+        ctx.save();
+        ctx.translate(tipX, tipY);
+        ctx.globalAlpha = alpha * 0.7;
+        for (let i = 0; i < 4; i++) {
+            ctx.rotate(Math.PI / 4);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-3, 28);
+            ctx.lineTo(0, 44);
+            ctx.lineTo(3, 28);
+            ctx.closePath();
+            ctx.fillStyle = '#ffdd44';
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
     _drawGun(ctx) {
         const cw = this._canvas.width;
         const ch = this._canvas.height;

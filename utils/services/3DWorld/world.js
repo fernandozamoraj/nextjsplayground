@@ -38,8 +38,12 @@ export class World {
 
     /** Start the render loop. */
     start() {
-        const loop = () => {
-            if (this._onBeforeRender) this._onBeforeRender();
+        let last = null;
+        const loop = (now) => {
+            // Seconds since the previous frame, capped so a background tab doesn't jump
+            this._lastDelta = last === null ? 1 / 60 : Math.min((now - last) / 1000, 0.1);
+            last = now;
+            if (this._onBeforeRender) this._onBeforeRender(this._lastDelta);
             this._renderFrame();
             this._animationId = requestAnimationFrame(loop);
         };
